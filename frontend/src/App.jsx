@@ -2,7 +2,6 @@ import { useState, useRef } from "react";
 import axios from "axios";
 
 const API = "https://jawils58j2.execute-api.us-east-1.amazonaws.com/dev";
-
 const NURSE_ID = "nurse-001";
 
 function App() {
@@ -40,7 +39,7 @@ function App() {
       setAppState("recording");
     } catch (err) {
       setError("Microphone access denied. Please allow microphone access and try again.");
-      setAppState("idle");
+      setAppState("consent");
     }
   };
 
@@ -52,8 +51,7 @@ function App() {
   };
 
   const uploadAndProcess = async (audioBlob) => {
-    try {
-      // Step 1: Get presigned URL
+    try:
       setAppState("uploading");
       const presignRes = await axios.post(`${API}/presign`, {
         nurseId: NURSE_ID,
@@ -61,12 +59,10 @@ function App() {
       });
       const { uploadUrl, audioKey } = presignRes.data;
 
-      // Step 2: Upload audio directly to S3
       await axios.put(uploadUrl, audioBlob, {
         headers: { "Content-Type": "audio/webm" },
       });
 
-      // Step 3: Transcribe
       setAppState("transcribing");
       const transcribeRes = await axios.post(`${API}/transcribe`, {
         audioKey,
@@ -76,12 +72,11 @@ function App() {
       setTranscript(transcriptText);
 
       if (!transcriptText || transcriptText.trim() === "") {
-        setError("No speech detected. Please try speaking clearly into the microphone.");
+        setError("No speech detected. Please try again.");
         setAppState("idle");
         return;
       }
 
-      // Step 4: Generate SOAP note
       setAppState("generating");
       const generateRes = await axios.post(`${API}/generate`, {
         transcript: transcriptText,
@@ -110,14 +105,16 @@ function App() {
     setTranscript("");
     setSoapNote(null);
     setError("");
+    setShowHistory(false);
   };
 
   const statusMessage = {
     idle: "",
-    recording: "Recording... tap Stop when finished.",
+    consent: "",
+    recording: "Recording in progress — speak naturally.",
     processing: "Processing audio...",
     uploading: "Uploading securely to AWS...",
-    transcribing: "Transcribing speech... (20-30 seconds)",
+    transcribing: "Transcribing conversation... (20–30 seconds)",
     generating: "Generating SOAP note with AI...",
     done: "",
   };
@@ -125,32 +122,76 @@ function App() {
   return (
     <div style={styles.container}>
       <div style={styles.card}>
+
         {/* Header */}
         <div style={styles.header}>
           <h1 style={styles.title}>NurseChart AI</h1>
           <p style={styles.subtitle}>Voice to SOAP note in seconds</p>
         </div>
 
-        {/* Record Button */}
-        {(appState === "idle" || appState === "recording") && (
-          <div style={styles.recordSection}>
-            <button
-              style={{
-                ...styles.recordButton,
-                background: appState === "recording" ? "#e53e3e" : "#3182ce",
-              }}
-              onClick={appState === "recording" ? stopRecording : startRecording}
-            >
-              {appState === "recording" ? "⏹ Stop" : "🎙 Start Assessment"}
+        {/* SCREEN 1: Idle — start new assessment */}
+        {appState === "idle" && (
+          <div style={styles.centeredSection}>
+            <p style={styles.instructions}>
+              Begin a new patient assessment. You will be asked to confirm
+              patient consent before recording starts.
+            </p>
+            <button style={styles.primaryButton} onClick={() => setAppState("consent")}>
+              New Assessment
             </button>
-            {appState === "recording" && (
-              <div style={styles.pulse}>● Recording</div>
-            )}
+            <button style={styles.ghostButton} onClick={loadHistory}>
+              View Note History
+            </button>
           </div>
         )}
 
-        {/* Status */}
-        {statusMessage[appState] && (
+        {/* SCREEN 2: Consent — shown to nurse and patient together */}
+        {appState === "consent" && (
+          <div style={styles.consentBox}>
+            <div style={styles.consentIcon}>🔒</div>
+            <h2 style={styles.consentTitle}>Recording Consent</h2>
+            <p style={styles.consentBody}>
+              For accurate charting, this evaluation will be recorded and
+              automatically transcribed into a clinical note.
+            </p>
+            <ul style={styles.consentList}>
+              <li>The recording is used only to generate your chart note</li>
+              <li>Audio is automatically deleted within 24 hours</li>
+              <li>Only the structured note is saved to your record</li>
+              <li>This system runs on HIPAA-eligible AWS infrastructure</li>
+            </ul>
+            <p style={styles.consentPrompt}>
+              By tapping <strong>Patient Consents — Start Recording</strong>, the
+              patient confirms they understand and agree to this recording.
+            </p>
+            <button style={styles.consentButton} onClick={startRecording}>
+              Patient Consents — Start Recording
+            </button>
+            <button style={styles.ghostButton} onClick={reset}>
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {/* SCREEN 3: Recording */}
+        {appState === "recording" && (
+          <div style={styles.centeredSection}>
+            <div style={styles.recordingIndicator}>
+              <div style={styles.recordingDot} />
+              <span style={styles.recordingLabel}>Recording</span>
+            </div>
+            <p style={styles.instructions}>
+              Speak naturally with your patient. Tap Stop when the
+              assessment is complete.
+            </p>
+            <button style={styles.stopButton} onClick={stopRecording}>
+              ⏹ Stop Recording
+            </button>
+          </div>
+        )}
+
+        {/* Status messages for processing states */}
+        {statusMessage[appState] && appState !== "recording" && (
           <div style={styles.status}>{statusMessage[appState]}</div>
         )}
 
@@ -160,8 +201,22 @@ function App() {
         {/* Transcript */}
         {transcript && (
           <div style={styles.section}>
-            <h3 style={styles.sectionTitle}>Transcript</h3>
-            <p style={styles.transcriptText}>{transcript}</p>
+            <h3 style={styles.sectionTitle}>Conversation Transcript</h3>
+            <div style={styles.transcriptBox}>
+              {transcript.split('\n').map((line, i) => {
+                const isNurse = line.startsWith('Nurse:');
+                const isPatient = line.startsWith('Patient:');
+                return (
+                  <div key={i} style={{
+                    ...styles.transcriptLine,
+                    background: isNurse ? '#ebf8ff' : isPatient ? '#f0fff4' : 'transparent',
+                    borderLeft: isNurse ? '3px solid #3182ce' : isPatient ? '3px solid #38a169' : 'none',
+                  }}>
+                    {line}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -181,7 +236,7 @@ function App() {
           </div>
         )}
 
-        {/* Actions */}
+        {/* Actions after done */}
         {appState === "done" && (
           <div style={styles.actions}>
             <button style={styles.secondaryButton} onClick={reset}>
@@ -193,29 +248,34 @@ function App() {
           </div>
         )}
 
-        {/* History */}
+        {/* Note History */}
         {showHistory && (
           <div style={styles.section}>
             <h3 style={styles.sectionTitle}>Note History</h3>
-            {notes.length === 0 && <p style={styles.muted}>No saved notes yet.</p>}
+            {notes.length === 0 && (
+              <p style={styles.muted}>No saved notes yet.</p>
+            )}
             {notes.map((note) => (
               <div key={note.noteId} style={styles.historyItem}>
                 <div style={styles.historyMeta}>
                   {new Date(note.timestamp).toLocaleString()} · {note.status}
                 </div>
-                <p style={styles.historyTranscript}>{note.transcript?.slice(0, 120)}...</p>
+                <p style={styles.historyTranscript}>
+                  {note.transcript?.slice(0, 120)}...
+                </p>
               </div>
             ))}
-            <button style={styles.secondaryButton} onClick={() => setShowHistory(false)}>
-              Close
+            <button style={styles.ghostButton} onClick={() => setShowHistory(false)}>
+              Close History
             </button>
           </div>
         )}
 
         {/* Footer */}
         <div style={styles.footer}>
-          🔒 Audio deleted after 24hrs · Notes encrypted at rest · AWS HIPAA-eligible infrastructure
+          🔒 Audio deleted after 24hrs · Notes encrypted at rest · HIPAA-eligible AWS infrastructure
         </div>
+
       </div>
     </div>
   );
@@ -242,8 +302,82 @@ const styles = {
   header: { textAlign: "center", marginBottom: "2rem" },
   title: { fontSize: "1.8rem", fontWeight: "700", color: "#1a365d", margin: 0 },
   subtitle: { color: "#718096", marginTop: "0.25rem", fontSize: "0.95rem" },
-  recordSection: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", marginBottom: "1.5rem" },
-  recordButton: {
+  centeredSection: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "1rem",
+    marginBottom: "1rem",
+  },
+  instructions: {
+    color: "#4a5568",
+    textAlign: "center",
+    fontSize: "0.95rem",
+    lineHeight: "1.6",
+    maxWidth: "400px",
+  },
+  consentBox: {
+    background: "#f7fafc",
+    border: "1px solid #e2e8f0",
+    borderRadius: "12px",
+    padding: "1.5rem",
+    marginBottom: "1rem",
+  },
+  consentIcon: { fontSize: "2rem", textAlign: "center", marginBottom: "0.5rem" },
+  consentTitle: {
+    fontSize: "1.2rem",
+    fontWeight: "600",
+    color: "#1a365d",
+    textAlign: "center",
+    margin: "0 0 0.75rem",
+  },
+  consentBody: {
+    color: "#4a5568",
+    fontSize: "0.95rem",
+    lineHeight: "1.6",
+    marginBottom: "1rem",
+  },
+  consentList: {
+    color: "#4a5568",
+    fontSize: "0.88rem",
+    lineHeight: "2",
+    paddingLeft: "1.25rem",
+    marginBottom: "1rem",
+  },
+  consentPrompt: {
+    color: "#718096",
+    fontSize: "0.85rem",
+    textAlign: "center",
+    marginBottom: "1rem",
+  },
+  consentButton: {
+    width: "100%",
+    background: "#276749",
+    color: "#fff",
+    border: "none",
+    borderRadius: "8px",
+    padding: "0.85rem",
+    fontSize: "0.95rem",
+    fontWeight: "600",
+    cursor: "pointer",
+    marginBottom: "0.5rem",
+  },
+  recordingIndicator: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    marginBottom: "0.5rem",
+  },
+  recordingDot: {
+    width: "12px",
+    height: "12px",
+    borderRadius: "50%",
+    background: "#e53e3e",
+    animation: "pulse 1s infinite",
+  },
+  recordingLabel: { color: "#e53e3e", fontWeight: "600", fontSize: "1rem" },
+  stopButton: {
+    background: "#e53e3e",
     color: "#fff",
     border: "none",
     borderRadius: "50px",
@@ -251,26 +385,131 @@ const styles = {
     fontSize: "1.1rem",
     fontWeight: "600",
     cursor: "pointer",
-    transition: "background 0.2s",
     minWidth: "220px",
   },
-  pulse: { color: "#e53e3e", fontWeight: "600", fontSize: "0.9rem", animation: "pulse 1s infinite" },
-  status: { textAlign: "center", color: "#3182ce", padding: "0.75rem", background: "#ebf8ff", borderRadius: "8px", marginBottom: "1rem", fontSize: "0.9rem" },
-  error: { textAlign: "center", color: "#c53030", padding: "0.75rem", background: "#fff5f5", borderRadius: "8px", marginBottom: "1rem", fontSize: "0.9rem" },
-  section: { marginTop: "1.5rem", borderTop: "1px solid #e2e8f0", paddingTop: "1.5rem" },
-  sectionTitle: { fontSize: "1rem", fontWeight: "600", color: "#2d3748", marginBottom: "0.75rem" },
-  transcriptText: { color: "#4a5568", lineHeight: "1.6", fontSize: "0.9rem", background: "#f7fafc", padding: "0.75rem", borderRadius: "8px" },
-  soapBox: { background: "#f7fafc", borderRadius: "8px", padding: "1rem", border: "1px solid #e2e8f0" },
-  soapText: { whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: "0.88rem", color: "#2d3748", margin: 0, lineHeight: "1.7" },
-  disclaimer: { marginTop: "0.75rem", color: "#b7791f", fontSize: "0.8rem", background: "#fffff0", padding: "0.5rem 0.75rem", borderRadius: "6px", border: "1px solid #f6e05e" },
+  primaryButton: {
+    background: "#3182ce",
+    color: "#fff",
+    border: "none",
+    borderRadius: "50px",
+    padding: "1rem 2.5rem",
+    fontSize: "1.1rem",
+    fontWeight: "600",
+    cursor: "pointer",
+    minWidth: "220px",
+  },
+  ghostButton: {
+    background: "transparent",
+    color: "#718096",
+    border: "1px solid #e2e8f0",
+    borderRadius: "8px",
+    padding: "0.6rem 1.25rem",
+    fontSize: "0.9rem",
+    cursor: "pointer",
+  },
+  status: {
+    textAlign: "center",
+    color: "#3182ce",
+    padding: "0.75rem",
+    background: "#ebf8ff",
+    borderRadius: "8px",
+    marginBottom: "1rem",
+    fontSize: "0.9rem",
+  },
+  error: {
+    textAlign: "center",
+    color: "#c53030",
+    padding: "0.75rem",
+    background: "#fff5f5",
+    borderRadius: "8px",
+    marginBottom: "1rem",
+    fontSize: "0.9rem",
+  },
+  section: {
+    marginTop: "1.5rem",
+    borderTop: "1px solid #e2e8f0",
+    paddingTop: "1.5rem",
+  },
+  sectionTitle: {
+    fontSize: "1rem",
+    fontWeight: "600",
+    color: "#2d3748",
+    marginBottom: "0.75rem",
+  },
+  transcriptBox: {
+    background: "#f7fafc",
+    borderRadius: "8px",
+    padding: "0.75rem",
+    border: "1px solid #e2e8f0",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.4rem",
+  },
+  transcriptLine: {
+    padding: "0.4rem 0.6rem",
+    borderRadius: "4px",
+    fontSize: "0.88rem",
+    color: "#2d3748",
+    lineHeight: "1.5",
+  },
+  soapBox: {
+    background: "#f7fafc",
+    borderRadius: "8px",
+    padding: "1rem",
+    border: "1px solid #e2e8f0",
+  },
+  soapText: {
+    whiteSpace: "pre-wrap",
+    fontFamily: "inherit",
+    fontSize: "0.88rem",
+    color: "#2d3748",
+    margin: 0,
+    lineHeight: "1.7",
+  },
+  disclaimer: {
+    marginTop: "0.75rem",
+    color: "#b7791f",
+    fontSize: "0.8rem",
+    background: "#fffff0",
+    padding: "0.5rem 0.75rem",
+    borderRadius: "6px",
+    border: "1px solid #f6e05e",
+  },
   meta: { marginTop: "0.5rem", color: "#a0aec0", fontSize: "0.75rem" },
-  actions: { display: "flex", gap: "1rem", marginTop: "1.5rem", justifyContent: "center" },
-  secondaryButton: { background: "#edf2f7", color: "#2d3748", border: "none", borderRadius: "8px", padding: "0.6rem 1.25rem", fontSize: "0.9rem", fontWeight: "500", cursor: "pointer" },
-  historyItem: { background: "#f7fafc", borderRadius: "8px", padding: "0.75rem", marginBottom: "0.75rem", border: "1px solid #e2e8f0" },
+  actions: {
+    display: "flex",
+    gap: "1rem",
+    marginTop: "1.5rem",
+    justifyContent: "center",
+  },
+  secondaryButton: {
+    background: "#edf2f7",
+    color: "#2d3748",
+    border: "none",
+    borderRadius: "8px",
+    padding: "0.6rem 1.25rem",
+    fontSize: "0.9rem",
+    fontWeight: "500",
+    cursor: "pointer",
+  },
+  historyItem: {
+    background: "#f7fafc",
+    borderRadius: "8px",
+    padding: "0.75rem",
+    marginBottom: "0.75rem",
+    border: "1px solid #e2e8f0",
+  },
   historyMeta: { fontSize: "0.75rem", color: "#a0aec0", marginBottom: "0.25rem" },
   historyTranscript: { fontSize: "0.85rem", color: "#4a5568", margin: 0 },
   muted: { color: "#a0aec0", fontSize: "0.9rem" },
-  footer: { marginTop: "2rem", textAlign: "center", fontSize: "0.75rem", color: "#a0aec0", borderTop: "1px solid #e2e8f0", paddingTop: "1rem" },
+  footer: {
+    marginTop: "2rem",
+    textAlign: "center",
+    fontSize: "0.75rem",
+    color: "#a0aec0",
+    borderTop: "1px solid #e2e8f0",
+    paddingTop: "1rem",
+  },
 };
 
 export default App;
