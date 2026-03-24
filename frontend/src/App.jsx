@@ -51,7 +51,7 @@ function App() {
   };
 
   const uploadAndProcess = async (audioBlob) => {
-    try:
+    try {
       setAppState("uploading");
       const presignRes = await axios.post(`${API}/presign`, {
         nurseId: NURSE_ID,
