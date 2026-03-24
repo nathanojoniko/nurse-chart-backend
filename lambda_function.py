@@ -56,25 +56,59 @@ def handler(event, context):
             TranscriptionJobName=job_name,
             Media={'MediaFileUri': f"s3://{AUDIO_BUCKET}/{audio_key}"},
             MediaFormat='webm',
-            LanguageCode='en-US'
+            LanguageCode='en-US',
+            Settings={
+                'ShowSpeakerLabels': True,
+                'MaxSpeakerLabels': 2
+            }
         )
 
         for _ in range(55):
             result = transcribe.get_transcription_job(TranscriptionJobName=job_name)
             status = result['TranscriptionJob']['TranscriptionJobStatus']
+
             if status == 'COMPLETED':
                 transcript_url = result['TranscriptionJob']['Transcript']['TranscriptFileUri']
                 with urllib.request.urlopen(transcript_url) as r:
                     data = json.loads(r.read().decode())
-                transcript_text = data['results']['transcripts'][0]['transcript']
+
+                # Build speaker-labeled transcript
+                items = data['results']['items']
+                segments = data['results'].get('speaker_labels', {}).get('segments', [])
+
+                labeled_lines = []
+                for seg in segments:
+                    speaker = seg['speaker_label']
+                    start = float(seg['start_time'])
+                    end = float(seg['end_time'])
+                    words = [
+                        i['alternatives'][0]['content']
+                        for i in items
+                        if i.get('type') == 'pronunciation'
+                        and start <= float(i.get('start_time', 0)) <= end
+                    ]
+                    if words:
+                        label = 'Nurse' if speaker == 'spk_0' else 'Patient'
+                        labeled_lines.append(f"{label}: {' '.join(words)}")
+
+                transcript_text = '\n'.join(labeled_lines)
+
                 try:
                     transcribe.delete_transcription_job(TranscriptionJobName=job_name)
                 except:
                     pass
-                return respond(200, {'transcript': transcript_text, 'nurseId': nurse_id, 'audioKey': audio_key, 'status': 'completed'})
+
+                return respond(200, {
+                    'transcript': transcript_text,
+                    'nurseId': nurse_id,
+                    'audioKey': audio_key,
+                    'status': 'completed'
+                })
+
             elif status == 'FAILED':
                 reason = result['TranscriptionJob'].get('FailureReason', 'Unknown')
                 return respond(500, {'error': f'Transcription failed: {reason}'})
+
             time.sleep(1)
 
         return respond(202, {'message': 'Still processing', 'jobName': job_name, 'status': 'in_progress'})
@@ -86,12 +120,15 @@ def handler(event, context):
             return respond(400, {'error': 'transcript is required'})
 
         prompt = f"""You are a clinical documentation assistant for nurses.
-Convert the following transcript of a nurse's verbal patient assessment into a structured SOAP note.
+The following is a recorded conversation between a nurse and patient during a clinical assessment.
+Speakers are labeled as Nurse and Patient.
+Extract only the clinically relevant information and convert it into a structured SOAP note.
 Use four clearly labeled sections: Subjective, Objective, Assessment, and Plan.
-Be concise and use standard clinical language.
-If information for a section is not present, write 'Not documented.'
+Use standard clinical language. If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
 
-Transcript: {transcript}"""
+Conversation:
+{transcript}"""
 
         response = bedrock.invoke_model(
             modelId='amazon.nova-micro-v1:0',
