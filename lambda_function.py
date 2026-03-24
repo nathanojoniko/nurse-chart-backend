@@ -2,111 +2,126 @@ import json
 import boto3
 import uuid
 import os
+import time
+import urllib.request
 from datetime import datetime
 
-# AWS Clients
 s3_client = boto3.client('s3', region_name='us-east-1')
 transcribe = boto3.client('transcribe', region_name='us-east-1')
 bedrock = boto3.client('bedrock-runtime', region_name='us-east-1')
 dynamodb = boto3.resource('dynamodb')
 
-# Environment Variables from Lambda Configuration
 AUDIO_BUCKET = os.environ.get('AUDIO_BUCKET', 'nurse-chart-audio-658150330788')
 NOTES_TABLE = os.environ.get('NOTES_TABLE', 'nurse-chart-notes-dev')
+
+CORS = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS'
+}
+
+def respond(status, body):
+    return {'statusCode': status, 'headers': CORS, 'body': json.dumps(body)}
 
 def handler(event, context):
     path = event.get('path')
     http_method = event.get('httpMethod')
-    
-    # Safely parse incoming body
+
+    if http_method == 'OPTIONS':
+        return {'statusCode': 200, 'headers': CORS, 'body': ''}
+
     try:
         body = json.loads(event.get('body') or '{}')
     except json.JSONDecodeError:
-        return {"statusCode": 400, "body": json.dumps({"error": "Invalid JSON"})}
+        return respond(400, {'error': 'Invalid JSON'})
 
-    # --- SPRINT 2: GET UPLOAD URL ---
     if path == '/presign' and http_method == 'POST':
-        file_name = f"audio/{uuid.uuid4()}.m4a"
-        url = s3_client.generate_presigned_post(
-            Bucket=AUDIO_BUCKET,
-            Key=file_name,
-            ExpiresIn=3600
+        nurse_id = body.get('nurseId', 'unknown')
+        audio_key = f"recordings/{nurse_id}/{uuid.uuid4()}.webm"
+        url = s3_client.generate_presigned_url(
+            'put_object',
+            Params={'Bucket': AUDIO_BUCKET, 'Key': audio_key, 'ContentType': 'audio/webm'},
+            ExpiresIn=300
         )
-        return {"statusCode": 200, "headers": {"Access-Control-Allow-Origin": "*"}, "body": json.dumps(url)}
+        return respond(200, {'uploadUrl': url, 'audioKey': audio_key})
 
-    # --- SPRINT 2: START TRANSCRIPTION ---
     if path == '/transcribe' and http_method == 'POST':
         audio_key = body.get('audioKey')
-        job_name = f"transcribe-{uuid.uuid4()}"
-        
+        nurse_id = body.get('nurseId', 'unknown')
+        if not audio_key:
+            return respond(400, {'error': 'audioKey is required'})
+
+        job_name = f"nursechart-{uuid.uuid4()}"
         transcribe.start_transcription_job(
             TranscriptionJobName=job_name,
             Media={'MediaFileUri': f"s3://{AUDIO_BUCKET}/{audio_key}"},
-            IdentifyLanguage=True
+            MediaFormat='webm',
+            LanguageCode='en-US'
         )
-        return {"statusCode": 200, "headers": {"Access-Control-Allow-Origin": "*"}, "body": json.dumps({"jobName": job_name, "status": "IN_PROGRESS"})}
 
-    # --- SPRINT 3: GENERATE SOAP NOTE (BEDROCK) ---
+        for _ in range(55):
+            result = transcribe.get_transcription_job(TranscriptionJobName=job_name)
+            status = result['TranscriptionJob']['TranscriptionJobStatus']
+            if status == 'COMPLETED':
+                transcript_url = result['TranscriptionJob']['Transcript']['TranscriptFileUri']
+                with urllib.request.urlopen(transcript_url) as r:
+                    data = json.loads(r.read().decode())
+                transcript_text = data['results']['transcripts'][0]['transcript']
+                try:
+                    transcribe.delete_transcription_job(TranscriptionJobName=job_name)
+                except:
+                    pass
+                return respond(200, {'transcript': transcript_text, 'nurseId': nurse_id, 'audioKey': audio_key, 'status': 'completed'})
+            elif status == 'FAILED':
+                reason = result['TranscriptionJob'].get('FailureReason', 'Unknown')
+                return respond(500, {'error': f'Transcription failed: {reason}'})
+            time.sleep(1)
+
+        return respond(202, {'message': 'Still processing', 'jobName': job_name, 'status': 'in_progress'})
+
     if path == '/generate' and http_method == 'POST':
         transcript = body.get('transcript')
-        nurse_id = body.get('nurseId')
+        nurse_id = body.get('nurseId', 'unknown')
+        if not transcript:
+            return respond(400, {'error': 'transcript is required'})
 
-        if not transcript or not nurse_id:
-            return {"statusCode": 400, "body": json.dumps({"error": "Missing transcript or nurseId"})}
+        prompt = f"""You are a clinical documentation assistant for nurses.
+Convert the following transcript of a nurse's verbal patient assessment into a structured SOAP note.
+Use four clearly labeled sections: Subjective, Objective, Assessment, and Plan.
+Be concise and use standard clinical language.
+If information for a section is not present, write 'Not documented.'
 
-        prompt = (
-            "You are a clinical documentation assistant. Convert the following transcript into a "
-            "structured SOAP note (Subjective, Objective, Assessment, Plan). Be concise. "
-            f"Transcript: {transcript}"
+Transcript: {transcript}"""
+
+        response = bedrock.invoke_model(
+            modelId='amazon.nova-micro-v1:0',
+            body=json.dumps({
+                "messages": [{"role": "user", "content": [{"text": prompt}]}],
+                "inferenceConfig": {"maxTokens": 1024}
+            }),
+            contentType='application/json'
         )
+        response_body = json.loads(response['body'].read())
+        note_text = response_body['output']['message']['content'][0]['text']
 
-        try:
-            # Call Bedrock Nova Micro (Specific format for Nova)
-            response = bedrock.invoke_model(
-                modelId='amazon.nova-micro-v1:0',
-                body=json.dumps({
-                    "messages": [{"role": "user", "content": [{"text": prompt}]}],
-                    "inferenceConfig": {"maxTokens": 1024}
-                }),
-                contentType='application/json'
-            )
-            
-            response_body = json.loads(response['body'].read())
-            
-            # Extract text from Nova response
-            if 'output' in response_body:
-                note_text = response_body['output']['message']['content'][0]['text']
-            else:
-                note_text = "Error: Unexpected response format from Bedrock."
-
-            # Save to DynamoDB
-            table = dynamodb.Table(NOTES_TABLE)
-            item = {
-                'nurseId': nurse_id,
-                'noteId': str(uuid.uuid4()),
-                'timestamp': datetime.utcnow().isoformat(),
-                'transcript': transcript,
-                'soapNote': note_text,
-                'status': 'draft'
-            }
-            table.put_item(Item=item)
-            
-            return {
-                "statusCode": 200, 
-                "headers": {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"}, 
-                "body": json.dumps(item)
-            }
-
-        except Exception as e:
-            return {"statusCode": 500, "body": json.dumps({"error": str(e)})}
-
-    # --- SPRINT 2: FETCH PREVIOUS NOTES ---
-    if path == '/notes' and http_method == 'GET':
-        nurse_id = event.get('queryStringParameters', {}).get('nurseId')
         table = dynamodb.Table(NOTES_TABLE)
-        # Using scan for simplicity in Dev, query is better for Prod
-        response = table.scan() 
-        items = [i for i in response.get('Items', []) if i.get('nurseId') == nurse_id]
-        return {"statusCode": 200, "headers": {"Access-Control-Allow-Origin": "*"}, "body": json.dumps(items)}
+        item = {
+            'nurseId': nurse_id,
+            'noteId': str(uuid.uuid4()),
+            'timestamp': datetime.utcnow().isoformat(),
+            'transcript': transcript,
+            'soapNote': note_text,
+            'status': 'draft'
+        }
+        table.put_item(Item=item)
+        return respond(200, item)
 
-    return {"statusCode": 404, "body": json.dumps({"message": "Path not found"})}
+    if path == '/notes' and http_method == 'GET':
+        nurse_id = (event.get('queryStringParameters') or {}).get('nurseId', 'unknown')
+        table = dynamodb.Table(NOTES_TABLE)
+        response = table.query(
+            KeyConditionExpression=boto3.dynamodb.conditions.Key('nurseId').eq(nurse_id)
+        )
+        return respond(200, {'notes': response.get('Items', []), 'count': response.get('Count', 0)})
+
+    return respond(404, {'error': 'Route not found'})
