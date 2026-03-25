@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import axios from "axios";
 
-const API = "https://jawils58j2.execute-api.us-east-1.amazonaws.com/dev";
+const API = import.meta.env.VITE_API_URL;
 const NURSE_ID = "nurse-001";
 
 function App() {
