@@ -2,33 +2,10 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import axios from "axios";
 
 const API = import.meta.env.VITE_API_URL;
-const NURSE_ID = "nurse-001";
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 
 const COGNITO_DOMAIN = `https://cognito-idp.us-east-1.amazonaws.com`;
-const USER_POOL_ID = import.meta.env.VITE_COGNITO_USER_POOL_ID;
 const CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID;
-
-async function cognitoLogin(username, password) {
-  const res = await fetch(`${COGNITO_DOMAIN}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-amz-json-1.1",
-      "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth",
-    },
-    body: JSON.stringify({
-      AuthFlow: "USER_PASSWORD_AUTH",
-      ClientId: CLIENT_ID,
-      AuthParameters: {
-        USERNAME: username,
-        PASSWORD: password,
-      },
-    }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || "Login failed");
-  return data.AuthenticationResult;
-}
 
 async function cognitoSetNewPassword(username, newPassword, session) {
   const res = await fetch(`${COGNITO_DOMAIN}`, {
@@ -66,30 +43,10 @@ function LoginScreen({ onLogin }) {
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [stage, setStage] = useState("login"); // login | newpassword
+  const [stage, setStage] = useState("login");
   const [session, setSession] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  const handleLogin = async () => {
-    setError("");
-    setLoading(true);
-    try {
-      const result = await cognitoLogin(username, password);
-      if (result?.IdToken) {
-        onLogin(result.IdToken, username);
-      }
-    } catch (err) {
-      if (err.message?.includes("NEW_PASSWORD_REQUIRED") || err.message?.includes("newPasswordRequired")) {
-        setStage("newpassword");
-      } else {
-        // Cognito returns challenge in a different way — check raw response
-        setError(err.message);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleLoginRaw = async () => {
     setError("");
@@ -158,9 +115,9 @@ function LoginScreen({ onLogin }) {
         </div>
 
         {stage === "login" && (
-          <div style={styles.intakeBox}>
-            <h2 style={styles.intakeTitle}>Sign In</h2>
-            <p style={styles.intakeSubtitle}>Sign in with your ChartBuddy credentials.</p>
+          <div style={styles.formBox}>
+            <h2 style={styles.formTitle}>Sign In</h2>
+            <p style={styles.formSubtitle}>Sign in with your ChartBuddy credentials.</p>
 
             <div style={styles.fieldGroup}>
               <label style={styles.label}>Username</label>
@@ -198,9 +155,9 @@ function LoginScreen({ onLogin }) {
         )}
 
         {stage === "newpassword" && (
-          <div style={styles.intakeBox}>
-            <h2 style={styles.intakeTitle}>Set New Password</h2>
-            <p style={styles.intakeSubtitle}>
+          <div style={styles.formBox}>
+            <h2 style={styles.formTitle}>Set New Password</h2>
+            <p style={styles.formSubtitle}>
               You need to set a new password before continuing.
             </p>
 
@@ -263,13 +220,6 @@ function App() {
   const [notes, setNotes] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-  const [patient, setPatient] = useState({
-    name: "",
-    dob: "",
-    reasonForVisit: "",
-    medications: "",
-    allergies: "",
-  });
 
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
@@ -302,7 +252,6 @@ function App() {
       setSoapNote(null);
       setError("");
       setShowHistory(false);
-      setPatient({ name: "", dob: "", reasonForVisit: "", medications: "", allergies: "" });
     }, INACTIVITY_TIMEOUT_MS);
   }, []);
 
@@ -385,7 +334,7 @@ function App() {
       const generateRes = await axios.post(`${API}/generate`, {
         transcript: transcriptText,
         nurseId: nurseUsername,
-        patient,
+        patient: {},
       }, { headers: authHeaders() });
       setSoapNote(generateRes.data);
       setAppState("done");
@@ -414,19 +363,11 @@ function App() {
     setError("");
     setShowHistory(false);
     setTimedOut(false);
-    setPatient({ name: "", dob: "", reasonForVisit: "", medications: "", allergies: "" });
     resetInactivityTimer();
   };
 
-  const handlePatientChange = (e) => {
-    setPatient({ ...patient, [e.target.name]: e.target.value });
-  };
-
-  const intakeComplete = patient.name.trim() && patient.dob.trim() && patient.reasonForVisit.trim();
-
   const statusMessage = {
     idle: "",
-    intake: "",
     consent: "",
     recording: "Recording in progress — speak naturally.",
     processing: "Processing audio...",
@@ -463,10 +404,10 @@ function App() {
         {appState === "idle" && (
           <div style={styles.centeredSection}>
             <p style={styles.instructions}>
-              Begin a new patient assessment. You will be asked to enter
-              patient information before recording starts.
+              Begin a new patient assessment. You will be asked to confirm
+              patient consent before recording starts.
             </p>
-            <button style={styles.primaryButton} onClick={() => setAppState("intake")}>
+            <button style={styles.primaryButton} onClick={() => setAppState("consent")}>
               New Assessment
             </button>
             <button style={styles.ghostButton} onClick={loadHistory}>
@@ -475,91 +416,11 @@ function App() {
           </div>
         )}
 
-        {/* SCREEN 2: Patient Intake */}
-        {appState === "intake" && (
-          <div style={styles.intakeBox}>
-            <h2 style={styles.intakeTitle}>Patient Information</h2>
-            <p style={styles.intakeSubtitle}>
-              Enter patient details before the assessment begins.
-            </p>
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Patient Name <span style={styles.required}>*</span></label>
-              <input
-                style={styles.input}
-                name="name"
-                value={patient.name}
-                onChange={handlePatientChange}
-                placeholder="First Last"
-              />
-            </div>
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Date of Birth <span style={styles.required}>*</span></label>
-              <input
-                style={styles.input}
-                name="dob"
-                type="date"
-                value={patient.dob}
-                onChange={handlePatientChange}
-              />
-            </div>
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Reason for Visit <span style={styles.required}>*</span></label>
-              <input
-                style={styles.input}
-                name="reasonForVisit"
-                value={patient.reasonForVisit}
-                onChange={handlePatientChange}
-                placeholder="e.g. Follow-up, chest pain, wound care"
-              />
-            </div>
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Current Medications <span style={styles.optional}>(optional)</span></label>
-              <textarea
-                style={styles.textarea}
-                name="medications"
-                value={patient.medications}
-                onChange={handlePatientChange}
-                placeholder="e.g. Metformin 500mg, Lisinopril 10mg"
-                rows={3}
-              />
-            </div>
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Allergies <span style={styles.optional}>(optional)</span></label>
-              <input
-                style={styles.input}
-                name="allergies"
-                value={patient.allergies}
-                onChange={handlePatientChange}
-                placeholder="e.g. Penicillin, Sulfa, NKDA"
-              />
-            </div>
-
-            <button
-              style={intakeComplete ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
-              onClick={() => intakeComplete && setAppState("consent")}
-              disabled={!intakeComplete}
-            >
-              Continue to Consent
-            </button>
-            <button style={styles.ghostButton} onClick={reset}>
-              Cancel
-            </button>
-          </div>
-        )}
-
-        {/* SCREEN 3: Consent */}
+        {/* SCREEN 2: Consent */}
         {appState === "consent" && (
           <div style={styles.consentBox}>
             <div style={styles.consentIcon}>🔒</div>
             <h2 style={styles.consentTitle}>Recording Consent</h2>
-            <div style={styles.patientBadge}>
-              👤 {patient.name} · DOB {patient.dob}
-            </div>
             <p style={styles.consentBody}>
               For accurate charting, this evaluation will be recorded and
               automatically transcribed into a clinical note.
@@ -583,15 +444,12 @@ function App() {
           </div>
         )}
 
-        {/* SCREEN 4: Recording */}
+        {/* SCREEN 3: Recording */}
         {appState === "recording" && (
           <div style={styles.centeredSection}>
             <div style={styles.recordingIndicator}>
               <div style={styles.recordingDot} />
               <span style={styles.recordingLabel}>Recording</span>
-            </div>
-            <div style={styles.patientBadge}>
-              👤 {patient.name} · {patient.reasonForVisit}
             </div>
             <p style={styles.instructions}>
               Speak naturally with your patient. Tap Stop when the
@@ -636,13 +494,6 @@ function App() {
         {/* SOAP Note */}
         {soapNote && (
           <div style={styles.section}>
-            <div style={styles.noteHeader}>
-              <div style={styles.notePatient}>👤 {soapNote.patient?.name}</div>
-              <div style={styles.noteMeta}>DOB: {soapNote.patient?.dob} · {soapNote.patient?.reasonForVisit}</div>
-              {soapNote.patient?.allergies && (
-                <div style={styles.noteAllergies}>⚠ Allergies: {soapNote.patient.allergies}</div>
-              )}
-            </div>
             <h3 style={styles.sectionTitle}>SOAP Note — Draft</h3>
             <div style={styles.soapBox}>
               <pre style={styles.soapText}>{soapNote.soapNote}</pre>
@@ -677,12 +528,8 @@ function App() {
             )}
             {notes.map((note) => (
               <div key={note.noteId} style={styles.historyItem}>
-                <div style={styles.historyPatient}>
-                  👤 {note.patient?.name || "Unknown patient"}
-                </div>
                 <div style={styles.historyMeta}>
                   {new Date(note.timestamp).toLocaleString()} · {note.status}
-                  {note.patient?.reasonForVisit && ` · ${note.patient.reasonForVisit}`}
                 </div>
                 <p style={styles.historyTranscript}>
                   {note.transcript?.slice(0, 120)}...
@@ -760,19 +607,19 @@ const styles = {
     lineHeight: "1.6",
     maxWidth: "400px",
   },
-  intakeBox: {
+  formBox: {
     display: "flex",
     flexDirection: "column",
     gap: "1rem",
     marginBottom: "1rem",
   },
-  intakeTitle: {
+  formTitle: {
     fontSize: "1.2rem",
     fontWeight: "600",
     color: "#1a365d",
     margin: 0,
   },
-  intakeSubtitle: {
+  formSubtitle: {
     color: "#718096",
     fontSize: "0.88rem",
     margin: 0,
@@ -787,16 +634,6 @@ const styles = {
     fontWeight: "600",
     color: "#2d3748",
   },
-  required: {
-    color: "#e53e3e",
-    marginLeft: "2px",
-  },
-  optional: {
-    color: "#a0aec0",
-    fontWeight: "400",
-    fontSize: "0.8rem",
-    marginLeft: "4px",
-  },
   input: {
     border: "1px solid #e2e8f0",
     borderRadius: "8px",
@@ -806,19 +643,6 @@ const styles = {
     outline: "none",
     width: "100%",
     boxSizing: "border-box",
-    background: "#fff",
-  },
-  textarea: {
-    border: "1px solid #e2e8f0",
-    borderRadius: "8px",
-    padding: "0.65rem 0.85rem",
-    fontSize: "0.95rem",
-    color: "#2d3748",
-    outline: "none",
-    width: "100%",
-    boxSizing: "border-box",
-    resize: "vertical",
-    fontFamily: "inherit",
     background: "#fff",
   },
   primaryButtonFull: {
@@ -842,17 +666,6 @@ const styles = {
     fontSize: "0.95rem",
     fontWeight: "600",
     cursor: "not-allowed",
-  },
-  patientBadge: {
-    background: "#ebf8ff",
-    border: "1px solid #bee3f8",
-    borderRadius: "8px",
-    padding: "0.5rem 0.85rem",
-    fontSize: "0.88rem",
-    color: "#2b6cb0",
-    fontWeight: "500",
-    textAlign: "center",
-    marginBottom: "0.5rem",
   },
   consentBox: {
     background: "#f7fafc",
@@ -987,30 +800,6 @@ const styles = {
     color: "#2d3748",
     marginBottom: "0.75rem",
   },
-  noteHeader: {
-    background: "#f7fafc",
-    border: "1px solid #e2e8f0",
-    borderRadius: "8px",
-    padding: "0.75rem 1rem",
-    marginBottom: "1rem",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.25rem",
-  },
-  notePatient: {
-    fontWeight: "600",
-    color: "#2d3748",
-    fontSize: "0.95rem",
-  },
-  noteMeta: {
-    color: "#718096",
-    fontSize: "0.82rem",
-  },
-  noteAllergies: {
-    color: "#c53030",
-    fontSize: "0.82rem",
-    fontWeight: "500",
-  },
   transcriptBox: {
     background: "#f7fafc",
     borderRadius: "8px",
@@ -1073,12 +862,6 @@ const styles = {
     padding: "0.75rem",
     marginBottom: "0.75rem",
     border: "1px solid #e2e8f0",
-  },
-  historyPatient: {
-    fontWeight: "600",
-    color: "#2d3748",
-    fontSize: "0.88rem",
-    marginBottom: "0.15rem",
   },
   historyMeta: { fontSize: "0.75rem", color: "#a0aec0", marginBottom: "0.25rem" },
   historyTranscript: { fontSize: "0.85rem", color: "#4a5568", margin: 0 },
