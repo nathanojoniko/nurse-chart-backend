@@ -3,33 +3,17 @@ import axios from "axios";
 
 const API = import.meta.env.VITE_API_URL;
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
-
 const COGNITO_DOMAIN = `https://cognito-idp.us-east-1.amazonaws.com`;
 const CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID;
 
 const MODES = [
-  {
-    id: "rounding",
-    label: "Rounding",
-    icon: "🩺",
-    description: "Head-to-toe nursing assessment",
-  },
-  {
-    id: "medication",
-    label: "Medication Administration",
-    icon: "💊",
-    description: "MAR-style medication documentation",
-  },
-  {
-    id: "procedure",
-    label: "Procedure / Lab",
-    icon: "🧪",
-    description: "Procedure note or lab draw documentation",
-  },
+  { id: "rounding", label: "Rounding", icon: "🩺", description: "Head-to-toe nursing assessment" },
+  { id: "medication", label: "Medication Administration", icon: "💊", description: "MAR-style medication documentation" },
+  { id: "procedure", label: "Procedure / Lab", icon: "🧪", description: "Procedure note or lab draw documentation" },
 ];
 
 async function cognitoSetNewPassword(username, newPassword, session) {
-  const res = await fetch(`${COGNITO_DOMAIN}`, {
+  const res = await fetch(COGNITO_DOMAIN, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-amz-json-1.1",
@@ -38,10 +22,7 @@ async function cognitoSetNewPassword(username, newPassword, session) {
     body: JSON.stringify({
       ChallengeName: "NEW_PASSWORD_REQUIRED",
       ClientId: CLIENT_ID,
-      ChallengeResponses: {
-        USERNAME: username,
-        NEW_PASSWORD: newPassword,
-      },
+      ChallengeResponses: { USERNAME: username, NEW_PASSWORD: newPassword },
       Session: session,
     }),
   });
@@ -54,11 +35,176 @@ function isTokenValid(idToken) {
   try {
     const payload = JSON.parse(atob(idToken.split(".")[1]));
     return payload.exp * 1000 > Date.now();
-  } catch {
-    return false;
-  }
+  } catch { return false; }
 }
 
+// ── Design tokens ────────────────────────────────────────────────────────────
+const C = {
+  navy:       "#0a1628",
+  navyMid:    "#112240",
+  navyLight:  "#1d3461",
+  teal:       "#0ea5e9",
+  tealLight:  "#e0f2fe",
+  tealBorder: "#bae6fd",
+  white:      "#ffffff",
+  offWhite:   "#f8fafc",
+  border:     "#e2e8f0",
+  borderDark: "#cbd5e1",
+  text:       "#0f172a",
+  textMid:    "#334155",
+  textMuted:  "#64748b",
+  textLight:  "#94a3b8",
+  green:      "#059669",
+  greenLight: "#d1fae5",
+  greenBorder:"#6ee7b7",
+  red:        "#dc2626",
+  redLight:   "#fee2e2",
+  redBorder:  "#fca5a5",
+  amber:      "#b45309",
+  amberLight: "#fffbeb",
+  amberBorder:"#fcd34d",
+  shadow:     "0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06)",
+  shadowMd:   "0 4px 24px rgba(10,22,40,0.12)",
+  shadowLg:   "0 8px 40px rgba(10,22,40,0.16)",
+};
+
+const font = {
+  display: "'DM Sans', 'Segoe UI', system-ui, sans-serif",
+  body:    "'DM Sans', 'Segoe UI', system-ui, sans-serif",
+  mono:    "'DM Mono', 'Fira Mono', monospace",
+};
+
+// ── Shared UI primitives ─────────────────────────────────────────────────────
+function Card({ children, style }) {
+  return (
+    <div style={{
+      background: C.white,
+      borderRadius: 16,
+      border: `1px solid ${C.border}`,
+      boxShadow: C.shadow,
+      ...style,
+    }}>
+      {children}
+    </div>
+  );
+}
+
+function PrimaryBtn({ children, onClick, disabled, fullWidth, style }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        width: fullWidth ? "100%" : "auto",
+        background: disabled ? C.tealLight : C.teal,
+        color: disabled ? C.tealBorder : C.white,
+        border: "none",
+        borderRadius: 10,
+        padding: "14px 28px",
+        fontSize: 15,
+        fontWeight: 600,
+        fontFamily: font.body,
+        cursor: disabled ? "not-allowed" : "pointer",
+        transition: "all 0.15s ease",
+        letterSpacing: "0.01em",
+        ...style,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function GhostBtn({ children, onClick, style }) {
+  return (
+    <button
+      onClick={onClick}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "transparent",
+        color: C.textMuted,
+        border: `1px solid ${C.border}`,
+        borderRadius: 10,
+        padding: "12px 24px",
+        fontSize: 14,
+        fontWeight: 500,
+        fontFamily: font.body,
+        cursor: "pointer",
+        transition: "all 0.15s ease",
+        ...style,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Badge({ children, color = "teal" }) {
+  const colors = {
+    teal:  { bg: C.tealLight,  border: C.tealBorder,  text: "#0369a1" },
+    green: { bg: C.greenLight, border: C.greenBorder,  text: "#065f46" },
+    red:   { bg: C.redLight,   border: C.redBorder,    text: C.red },
+    amber: { bg: C.amberLight, border: C.amberBorder,  text: C.amber },
+  };
+  const c = colors[color] || colors.teal;
+  return (
+    <span style={{
+      display: "inline-flex",
+      alignItems: "center",
+      gap: 5,
+      background: c.bg,
+      border: `1px solid ${c.border}`,
+      color: c.text,
+      borderRadius: 20,
+      padding: "4px 12px",
+      fontSize: 12,
+      fontWeight: 600,
+      letterSpacing: "0.02em",
+    }}>
+      {children}
+    </span>
+  );
+}
+
+function FieldGroup({ label, required, optional, children }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <label style={{
+        fontSize: 13,
+        fontWeight: 600,
+        color: C.textMid,
+        letterSpacing: "0.02em",
+      }}>
+        {label}
+        {required && <span style={{ color: C.red, marginLeft: 3 }}>*</span>}
+        {optional && <span style={{ color: C.textLight, fontWeight: 400, marginLeft: 6, fontSize: 12 }}>(optional)</span>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+const inputStyle = {
+  border: `1.5px solid ${C.border}`,
+  borderRadius: 10,
+  padding: "12px 14px",
+  fontSize: 15,
+  color: C.text,
+  background: C.white,
+  outline: "none",
+  width: "100%",
+  boxSizing: "border-box",
+  fontFamily: font.body,
+  transition: "border-color 0.15s ease",
+};
+
+// ── Login Screen ─────────────────────────────────────────────────────────────
 function LoginScreen({ onLogin }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -73,7 +219,7 @@ function LoginScreen({ onLogin }) {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${COGNITO_DOMAIN}`, {
+      const res = await fetch(COGNITO_DOMAIN, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-amz-json-1.1",
@@ -82,10 +228,7 @@ function LoginScreen({ onLogin }) {
         body: JSON.stringify({
           AuthFlow: "USER_PASSWORD_AUTH",
           ClientId: CLIENT_ID,
-          AuthParameters: {
-            USERNAME: username,
-            PASSWORD: password,
-          },
+          AuthParameters: { USERNAME: username, PASSWORD: password },
         }),
       });
       const data = await res.json();
@@ -106,20 +249,12 @@ function LoginScreen({ onLogin }) {
 
   const handleSetNewPassword = async () => {
     setError("");
-    if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-    if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
+    if (newPassword !== confirmPassword) { setError("Passwords do not match."); return; }
+    if (newPassword.length < 8) { setError("Password must be at least 8 characters."); return; }
     setLoading(true);
     try {
       const result = await cognitoSetNewPassword(username, newPassword, session);
-      if (result?.IdToken) {
-        onLogin(result.IdToken, username);
-      }
+      if (result?.IdToken) onLogin(result.IdToken, username);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -128,103 +263,177 @@ function LoginScreen({ onLogin }) {
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.card}>
-        <div style={styles.header}>
-          <h1 style={styles.title}>ChartBuddy</h1>
-          <p style={styles.subtitle}>Voice to SOAP note in seconds</p>
+    <div style={{
+      minHeight: "100vh",
+      background: `linear-gradient(160deg, ${C.navy} 0%, ${C.navyMid} 50%, ${C.navyLight} 100%)`,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "2rem 1rem",
+      fontFamily: font.body,
+    }}>
+      <div style={{ width: "100%", maxWidth: 420 }}>
+
+        {/* Logo block */}
+        <div style={{ textAlign: "center", marginBottom: 40 }}>
+          <div style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 56,
+            height: 56,
+            background: C.teal,
+            borderRadius: 16,
+            fontSize: 26,
+            marginBottom: 16,
+            boxShadow: `0 0 0 8px rgba(14,165,233,0.15)`,
+          }}>
+            🩺
+          </div>
+          <h1 style={{
+            fontSize: 28,
+            fontWeight: 700,
+            color: C.white,
+            margin: 0,
+            letterSpacing: "-0.5px",
+          }}>
+            ChartBuddy
+          </h1>
+          <p style={{
+            color: "rgba(255,255,255,0.5)",
+            marginTop: 6,
+            fontSize: 14,
+          }}>
+            Clinical documentation for nurses
+          </p>
         </div>
 
-        {stage === "login" && (
-          <div style={styles.formBox}>
-            <h2 style={styles.formTitle}>Sign In</h2>
-            <p style={styles.formSubtitle}>Sign in with your ChartBuddy credentials.</p>
+        <Card style={{ padding: 32 }}>
+          {stage === "login" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+              <div>
+                <h2 style={{ fontSize: 18, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>
+                  Sign in
+                </h2>
+                <p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>
+                  Use your ChartBuddy credentials
+                </p>
+              </div>
 
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Username</label>
-              <input
-                style={styles.input}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="your@email.com"
-                autoCapitalize="none"
-              />
+              <FieldGroup label="Username">
+                <input
+                  style={inputStyle}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="your@email.com"
+                  autoCapitalize="none"
+                />
+              </FieldGroup>
+
+              <FieldGroup label="Password">
+                <input
+                  style={inputStyle}
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  onKeyDown={(e) => e.key === "Enter" && handleLoginRaw()}
+                />
+              </FieldGroup>
+
+              {error && (
+                <div style={{
+                  background: C.redLight,
+                  border: `1px solid ${C.redBorder}`,
+                  borderRadius: 8,
+                  padding: "10px 14px",
+                  fontSize: 13,
+                  color: C.red,
+                }}>
+                  {error}
+                </div>
+              )}
+
+              <PrimaryBtn
+                onClick={handleLoginRaw}
+                disabled={loading || !username || !password}
+                fullWidth
+              >
+                {loading ? "Signing in…" : "Sign In →"}
+              </PrimaryBtn>
             </div>
+          )}
 
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Password</label>
-              <input
-                style={styles.input}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                onKeyDown={(e) => e.key === "Enter" && handleLoginRaw()}
-              />
+          {stage === "newpassword" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+              <div>
+                <h2 style={{ fontSize: 18, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>
+                  Set new password
+                </h2>
+                <p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>
+                  Choose a password to continue
+                </p>
+              </div>
+
+              <FieldGroup label="New Password">
+                <input
+                  style={inputStyle}
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 8 characters"
+                />
+              </FieldGroup>
+
+              <FieldGroup label="Confirm Password">
+                <input
+                  style={inputStyle}
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Repeat password"
+                  onKeyDown={(e) => e.key === "Enter" && handleSetNewPassword()}
+                />
+              </FieldGroup>
+
+              {error && (
+                <div style={{
+                  background: C.redLight,
+                  border: `1px solid ${C.redBorder}`,
+                  borderRadius: 8,
+                  padding: "10px 14px",
+                  fontSize: 13,
+                  color: C.red,
+                }}>
+                  {error}
+                </div>
+              )}
+
+              <PrimaryBtn
+                onClick={handleSetNewPassword}
+                disabled={loading || !newPassword || !confirmPassword}
+                fullWidth
+              >
+                {loading ? "Setting password…" : "Set Password & Sign In →"}
+              </PrimaryBtn>
             </div>
+          )}
+        </Card>
 
-            {error && <div style={styles.error}>{error}</div>}
-
-            <button
-              style={username && password ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
-              onClick={handleLoginRaw}
-              disabled={loading || !username || !password}
-            >
-              {loading ? "Signing in..." : "Sign In"}
-            </button>
-          </div>
-        )}
-
-        {stage === "newpassword" && (
-          <div style={styles.formBox}>
-            <h2 style={styles.formTitle}>Set New Password</h2>
-            <p style={styles.formSubtitle}>
-              You need to set a new password before continuing.
-            </p>
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>New Password</label>
-              <input
-                style={styles.input}
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min 8 characters"
-              />
-            </div>
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>Confirm New Password</label>
-              <input
-                style={styles.input}
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Repeat password"
-                onKeyDown={(e) => e.key === "Enter" && handleSetNewPassword()}
-              />
-            </div>
-
-            {error && <div style={styles.error}>{error}</div>}
-
-            <button
-              style={newPassword && confirmPassword ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
-              onClick={handleSetNewPassword}
-              disabled={loading || !newPassword || !confirmPassword}
-            >
-              {loading ? "Setting password..." : "Set Password & Sign In"}
-            </button>
-          </div>
-        )}
-
-        <div style={styles.footer}>
+        <p style={{
+          textAlign: "center",
+          marginTop: 24,
+          fontSize: 12,
+          color: "rgba(255,255,255,0.3)",
+        }}>
           🔒 HIPAA-eligible AWS infrastructure · Encrypted at rest
-        </div>
+        </p>
       </div>
     </div>
   );
 }
 
+// ── Main App ─────────────────────────────────────────────────────────────────
 function App() {
   const [idToken, setIdToken] = useState(() => {
     const t = sessionStorage.getItem("cb_id_token");
@@ -233,7 +442,6 @@ function App() {
   const [nurseUsername, setNurseUsername] = useState(
     () => sessionStorage.getItem("cb_username") || ""
   );
-
   const [appState, setAppState] = useState("idle");
   const [selectedMode, setSelectedMode] = useState(null);
   const [transcript, setTranscript] = useState("");
@@ -265,7 +473,7 @@ function App() {
   const resetInactivityTimer = useCallback(() => {
     clearTimeout(inactivityTimerRef.current);
     inactivityTimerRef.current = setTimeout(() => {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+      if (mediaRecorderRef.current?.state === "recording") {
         mediaRecorderRef.current.stop();
       }
       setTimedOut(true);
@@ -300,17 +508,14 @@ function App() {
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
-
       mediaRecorder.ondataavailable = (e) => {
         if (e.data.size > 0) audioChunksRef.current.push(e.data);
       };
-
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         await uploadAndProcess(blob);
       };
-
       mediaRecorder.start();
       setAppState("recording");
     } catch (err) {
@@ -330,8 +535,7 @@ function App() {
     try {
       setAppState("uploading");
       const presignRes = await axios.post(`${API}/presign`, {
-        nurseId: nurseUsername,
-        fileType: "audio/webm",
+        nurseId: nurseUsername, fileType: "audio/webm",
       }, { headers: authHeaders() });
       const { uploadUrl, audioKey } = presignRes.data;
 
@@ -341,13 +545,12 @@ function App() {
 
       setAppState("transcribing");
       const transcribeRes = await axios.post(`${API}/transcribe`, {
-        audioKey,
-        nurseId: nurseUsername,
+        audioKey, nurseId: nurseUsername,
       }, { headers: authHeaders() });
       const transcriptText = transcribeRes.data.transcript;
       setTranscript(transcriptText);
 
-      if (!transcriptText || transcriptText.trim() === "") {
+      if (!transcriptText?.trim()) {
         setError("No speech detected. Please try again.");
         setAppState("idle");
         return;
@@ -393,643 +596,637 @@ function App() {
 
   const currentMode = MODES.find((m) => m.id === selectedMode);
 
-  const statusMessage = {
-    idle: "",
-    consent: "",
-    mode: "",
-    recording: "Recording in progress — speak naturally.",
-    processing: "Processing audio...",
-    uploading: "Uploading securely to AWS...",
-    transcribing: "Transcribing conversation... (20–30 seconds)",
-    generating: "Generating note with AI...",
-    done: "",
+  const processingSteps = {
+    uploading:    { label: "Uploading audio securely…",        pct: 25 },
+    transcribing: { label: "Transcribing conversation…",       pct: 60 },
+    generating:   { label: "Generating clinical note with AI…", pct: 85 },
+    processing:   { label: "Processing…",                      pct: 10 },
   };
 
   if (!idToken) return <LoginScreen onLogin={handleLogin} />;
 
+  const isProcessing = ["uploading", "transcribing", "generating", "processing"].includes(appState);
+
   return (
-    <div style={styles.container}>
-      <div style={styles.card}>
+    <div style={{
+      minHeight: "100vh",
+      background: C.offWhite,
+      fontFamily: font.body,
+    }}>
 
-        {/* Header */}
-        <div style={styles.header}>
-          <h1 style={styles.title}>ChartBuddy</h1>
-          <p style={styles.subtitle}>Voice to clinical note in seconds</p>
-          <div style={styles.userBar}>
-            <span style={styles.userLabel}>👤 {nurseUsername}</span>
-            <button style={styles.logoutButton} onClick={handleLogout}>Sign Out</button>
-          </div>
+      {/* Top nav */}
+      <div style={{
+        background: C.navy,
+        padding: "0 24px",
+        height: 56,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        position: "sticky",
+        top: 0,
+        zIndex: 100,
+        boxShadow: "0 1px 0 rgba(255,255,255,0.06)",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 20 }}>🩺</span>
+          <span style={{
+            fontSize: 16,
+            fontWeight: 700,
+            color: C.white,
+            letterSpacing: "-0.3px",
+          }}>
+            ChartBuddy
+          </span>
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span style={{ fontSize: 12, color: "rgba(255,255,255,0.4)" }}>
+            {nurseUsername}
+          </span>
+          <button
+            onClick={handleLogout}
+            style={{
+              background: "rgba(255,255,255,0.08)",
+              color: "rgba(255,255,255,0.6)",
+              border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: 7,
+              padding: "5px 12px",
+              fontSize: 12,
+              cursor: "pointer",
+              fontFamily: font.body,
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
 
-        {/* Session timeout banner */}
+      {/* Page content */}
+      <div style={{
+        maxWidth: 560,
+        margin: "0 auto",
+        padding: "24px 16px 48px",
+      }}>
+
+        {/* Timeout banner */}
         {timedOut && (
-          <div style={styles.timeoutBanner}>
+          <div style={{
+            background: C.amberLight,
+            border: `1px solid ${C.amberBorder}`,
+            borderRadius: 10,
+            padding: "12px 16px",
+            fontSize: 13,
+            color: C.amber,
+            marginBottom: 20,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+          }}>
             🔒 Session expired due to inactivity. All data has been cleared.
           </div>
         )}
 
-        {/* SCREEN 1: Idle */}
+        {/* Error banner */}
+        {error && (
+          <div style={{
+            background: C.redLight,
+            border: `1px solid ${C.redBorder}`,
+            borderRadius: 10,
+            padding: "12px 16px",
+            fontSize: 13,
+            color: C.red,
+            marginBottom: 20,
+          }}>
+            {error}
+          </div>
+        )}
+
+        {/* SCREEN: Idle */}
         {appState === "idle" && (
-          <div style={styles.centeredSection}>
-            <p style={styles.instructions}>
-              Begin a new patient assessment. You will be asked to confirm
-              patient consent before recording starts.
-            </p>
-            <button style={styles.primaryButton} onClick={() => setAppState("consent")}>
-              New Assessment
-            </button>
-            <button style={styles.ghostButton} onClick={loadHistory}>
-              View Note History
-            </button>
-          </div>
-        )}
+          <div>
+            <div style={{ marginBottom: 28 }}>
+              <h2 style={{
+                fontSize: 22,
+                fontWeight: 700,
+                color: C.text,
+                margin: "0 0 6px",
+                letterSpacing: "-0.4px",
+              }}>
+                New Assessment
+              </h2>
+              <p style={{ fontSize: 14, color: C.textMuted, margin: 0 }}>
+                Record a patient encounter and get a clinical note instantly.
+              </p>
+            </div>
 
-        {/* SCREEN 2: Consent */}
-        {appState === "consent" && (
-          <div style={styles.consentBox}>
-            <div style={styles.consentIcon}>🔒</div>
-            <h2 style={styles.consentTitle}>Recording Consent</h2>
-            <p style={styles.consentBody}>
-              For accurate charting, this evaluation will be recorded and
-              automatically transcribed into a clinical note.
-            </p>
-            <ul style={styles.consentList}>
-              <li>The recording is used only to generate your chart note</li>
-              <li>Audio is automatically deleted within 24 hours</li>
-              <li>Only the structured note is saved to your record</li>
-              <li>This system runs on HIPAA-eligible AWS infrastructure</li>
-            </ul>
-            <p style={styles.consentPrompt}>
-              By tapping <strong>Patient Consents — Continue</strong>, the
-              patient confirms they understand and agree to this recording.
-            </p>
-            <button style={styles.consentButton} onClick={() => setAppState("mode")}>
-              Patient Consents — Continue
-            </button>
-            <button style={styles.ghostButton} onClick={reset}>
-              Cancel
-            </button>
-          </div>
-        )}
+            <Card style={{ padding: 24, marginBottom: 16 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <PrimaryBtn onClick={() => setAppState("consent")} fullWidth style={{ fontSize: 16, padding: "16px 28px" }}>
+                  🎙 Start New Assessment
+                </PrimaryBtn>
+                <GhostBtn onClick={loadHistory} style={{ width: "100%" }}>
+                  View Note History
+                </GhostBtn>
+              </div>
+            </Card>
 
-        {/* SCREEN 3: Mode Selection */}
-        {appState === "mode" && (
-          <div style={styles.modeBox}>
-            <h2 style={styles.modeTitle}>Select Assessment Type</h2>
-            <p style={styles.modeSubtitle}>
-              Choose the type of documentation for this encounter.
-            </p>
-            <div style={styles.modeList}>
-              {MODES.map((mode) => (
-                <button
-                  key={mode.id}
-                  style={{
-                    ...styles.modeCard,
-                    ...(selectedMode === mode.id ? styles.modeCardSelected : {}),
-                  }}
-                  onClick={() => setSelectedMode(mode.id)}
-                >
-                  <span style={styles.modeIcon}>{mode.icon}</span>
-                  <div style={styles.modeText}>
-                    <div style={styles.modeLabel}>{mode.label}</div>
-                    <div style={styles.modeDescription}>{mode.description}</div>
-                  </div>
-                  {selectedMode === mode.id && (
-                    <span style={styles.modeCheck}>✓</span>
-                  )}
-                </button>
+            <div style={{
+              display: "flex",
+              gap: 8,
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}>
+              {["HIPAA-eligible", "Audio deleted in 24hrs", "Encrypted at rest"].map((t) => (
+                <span key={t} style={{
+                  fontSize: 11,
+                  color: C.textLight,
+                  background: C.white,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 20,
+                  padding: "3px 10px",
+                }}>
+                  🔒 {t}
+                </span>
               ))}
             </div>
-            <button
-              style={selectedMode ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
-              onClick={() => selectedMode && startRecording()}
-              disabled={!selectedMode}
-            >
-              Start Recording
-            </button>
-            <button style={styles.ghostButton} onClick={() => setAppState("consent")}>
-              Back
-            </button>
           </div>
         )}
 
-        {/* SCREEN 4: Recording */}
-        {appState === "recording" && (
-          <div style={styles.centeredSection}>
-            <div style={styles.recordingIndicator}>
-              <div style={styles.recordingDot} />
-              <span style={styles.recordingLabel}>Recording</span>
-            </div>
-            {currentMode && (
-              <div style={styles.modeBadge}>
-                {currentMode.icon} {currentMode.label}
+        {/* SCREEN: Consent */}
+        {appState === "consent" && (
+          <div>
+            <h2 style={{ fontSize: 20, fontWeight: 700, color: C.text, margin: "0 0 20px", letterSpacing: "-0.3px" }}>
+              Recording Consent
+            </h2>
+            <Card style={{ padding: 24, marginBottom: 16 }}>
+              <div style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                paddingBottom: 20,
+                marginBottom: 20,
+                borderBottom: `1px solid ${C.border}`,
+              }}>
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  background: C.tealLight,
+                  borderRadius: 12,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 22,
+                  flexShrink: 0,
+                }}>
+                  🔒
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>
+                    This encounter will be recorded
+                  </div>
+                  <div style={{ fontSize: 13, color: C.textMuted, marginTop: 2 }}>
+                    Audio is used only to generate the chart note
+                  </div>
+                </div>
               </div>
-            )}
-            <p style={styles.instructions}>
-              Speak naturally with your patient. Tap Stop when the
-              assessment is complete.
-            </p>
-            <button style={styles.stopButton} onClick={stopRecording}>
-              ⏹ Stop Recording
-            </button>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 24 }}>
+                {[
+                  ["🗑", "Audio deleted automatically within 24 hours"],
+                  ["📋", "Only the structured note is saved to your record"],
+                  ["🏥", "Runs on HIPAA-eligible AWS infrastructure"],
+                  ["🔐", "All data encrypted at rest and in transit"],
+                ].map(([icon, text]) => (
+                  <div key={text} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                    <span style={{ fontSize: 16, flexShrink: 0, marginTop: 1 }}>{icon}</span>
+                    <span style={{ fontSize: 13, color: C.textMid, lineHeight: 1.5 }}>{text}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{
+                background: C.offWhite,
+                border: `1px solid ${C.border}`,
+                borderRadius: 10,
+                padding: "12px 16px",
+                fontSize: 13,
+                color: C.textMuted,
+                marginBottom: 20,
+                lineHeight: 1.5,
+              }}>
+                By tapping <strong style={{ color: C.text }}>Patient Consents — Continue</strong>, the patient confirms they understand and agree to this recording.
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <button
+                  onClick={() => setAppState("mode")}
+                  style={{
+                    width: "100%",
+                    background: C.green,
+                    color: C.white,
+                    border: "none",
+                    borderRadius: 10,
+                    padding: "15px 24px",
+                    fontSize: 15,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    fontFamily: font.body,
+                    letterSpacing: "0.01em",
+                  }}
+                >
+                  ✓ Patient Consents — Continue
+                </button>
+                <GhostBtn onClick={reset} style={{ width: "100%" }}>Cancel</GhostBtn>
+              </div>
+            </Card>
           </div>
         )}
 
-        {/* Status messages */}
-        {statusMessage[appState] && appState !== "recording" && (
-          <div style={styles.status}>{statusMessage[appState]}</div>
+        {/* SCREEN: Mode Selection */}
+        {appState === "mode" && (
+          <div>
+            <h2 style={{ fontSize: 20, fontWeight: 700, color: C.text, margin: "0 0 6px", letterSpacing: "-0.3px" }}>
+              Assessment Type
+            </h2>
+            <p style={{ fontSize: 14, color: C.textMuted, margin: "0 0 20px" }}>
+              Select the type of documentation for this encounter.
+            </p>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
+              {MODES.map((mode) => {
+                const selected = selectedMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    onClick={() => setSelectedMode(mode.id)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 14,
+                      background: selected ? C.tealLight : C.white,
+                      border: `1.5px solid ${selected ? C.teal : C.border}`,
+                      borderRadius: 12,
+                      padding: "16px 18px",
+                      cursor: "pointer",
+                      textAlign: "left",
+                      width: "100%",
+                      transition: "all 0.15s ease",
+                      boxShadow: selected ? `0 0 0 3px rgba(14,165,233,0.12)` : C.shadow,
+                      fontFamily: font.body,
+                    }}
+                  >
+                    <div style={{
+                      width: 44,
+                      height: 44,
+                      background: selected ? "rgba(14,165,233,0.15)" : C.offWhite,
+                      borderRadius: 10,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 22,
+                      flexShrink: 0,
+                    }}>
+                      {mode.icon}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{
+                        fontSize: 15,
+                        fontWeight: 600,
+                        color: selected ? "#0369a1" : C.text,
+                      }}>
+                        {mode.label}
+                      </div>
+                      <div style={{
+                        fontSize: 12,
+                        color: selected ? "#0284c7" : C.textMuted,
+                        marginTop: 2,
+                      }}>
+                        {mode.description}
+                      </div>
+                    </div>
+                    <div style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: "50%",
+                      border: `2px solid ${selected ? C.teal : C.borderDark}`,
+                      background: selected ? C.teal : "transparent",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                      transition: "all 0.15s ease",
+                    }}>
+                      {selected && <span style={{ color: C.white, fontSize: 12, fontWeight: 700 }}>✓</span>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <PrimaryBtn
+                onClick={() => selectedMode && startRecording()}
+                disabled={!selectedMode}
+                fullWidth
+                style={{ fontSize: 15, padding: "15px 24px" }}
+              >
+                🎙 Start Recording
+              </PrimaryBtn>
+              <GhostBtn onClick={() => setAppState("consent")} style={{ width: "100%" }}>
+                ← Back
+              </GhostBtn>
+            </div>
+          </div>
         )}
 
-        {/* Error */}
-        {error && <div style={styles.error}>{error}</div>}
+        {/* SCREEN: Recording */}
+        {appState === "recording" && (
+          <div style={{ textAlign: "center", paddingTop: 16 }}>
+            <Card style={{ padding: 40, marginBottom: 16 }}>
+              {/* Pulse animation */}
+              <div style={{
+                position: "relative",
+                width: 96,
+                height: 96,
+                margin: "0 auto 28px",
+              }}>
+                <div style={{
+                  position: "absolute",
+                  inset: 0,
+                  borderRadius: "50%",
+                  background: "rgba(220,38,38,0.12)",
+                  animation: "pulse-ring 1.5s ease-out infinite",
+                }} />
+                <div style={{
+                  position: "absolute",
+                  inset: 8,
+                  borderRadius: "50%",
+                  background: "rgba(220,38,38,0.18)",
+                  animation: "pulse-ring 1.5s ease-out infinite 0.3s",
+                }} />
+                <div style={{
+                  position: "absolute",
+                  inset: 16,
+                  borderRadius: "50%",
+                  background: C.red,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 28,
+                }}>
+                  🎙
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 8 }}>
+                <Badge color="red">● Recording</Badge>
+              </div>
+
+              {currentMode && (
+                <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 20 }}>
+                  {currentMode.icon} {currentMode.label}
+                </div>
+              )}
+
+              <p style={{ fontSize: 14, color: C.textMid, lineHeight: 1.6, margin: "0 0 28px", maxWidth: 320, marginLeft: "auto", marginRight: "auto" }}>
+                Speak naturally with your patient. Tap Stop when the assessment is complete.
+              </p>
+
+              <button
+                onClick={stopRecording}
+                style={{
+                  background: C.red,
+                  color: C.white,
+                  border: "none",
+                  borderRadius: 50,
+                  padding: "16px 40px",
+                  fontSize: 16,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontFamily: font.body,
+                  letterSpacing: "0.01em",
+                  boxShadow: "0 4px 16px rgba(220,38,38,0.35)",
+                }}
+              >
+                ⏹ Stop Recording
+              </button>
+            </Card>
+
+            <style>{`
+              @keyframes pulse-ring {
+                0% { transform: scale(0.95); opacity: 0.8; }
+                100% { transform: scale(1.4); opacity: 0; }
+              }
+            `}</style>
+          </div>
+        )}
+
+        {/* SCREEN: Processing */}
+        {isProcessing && (
+          <Card style={{ padding: 32, textAlign: "center" }}>
+            <div style={{
+              width: 48,
+              height: 48,
+              border: `3px solid ${C.tealLight}`,
+              borderTop: `3px solid ${C.teal}`,
+              borderRadius: "50%",
+              margin: "0 auto 20px",
+              animation: "spin 0.8s linear infinite",
+            }} />
+            <div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 8 }}>
+              {processingSteps[appState]?.label}
+            </div>
+            <div style={{
+              height: 4,
+              background: C.tealLight,
+              borderRadius: 4,
+              overflow: "hidden",
+              maxWidth: 280,
+              margin: "0 auto",
+            }}>
+              <div style={{
+                height: "100%",
+                width: `${processingSteps[appState]?.pct || 50}%`,
+                background: C.teal,
+                borderRadius: 4,
+                transition: "width 0.5s ease",
+              }} />
+            </div>
+            {appState === "transcribing" && (
+              <p style={{ fontSize: 12, color: C.textLight, marginTop: 12 }}>
+                This usually takes 20–30 seconds
+              </p>
+            )}
+            <style>{`
+              @keyframes spin {
+                to { transform: rotate(360deg); }
+              }
+            `}</style>
+          </Card>
+        )}
 
         {/* Transcript */}
-        {transcript && (
-          <div style={styles.section}>
-            <h3 style={styles.sectionTitle}>Conversation Transcript</h3>
-            <div style={styles.transcriptBox}>
+        {transcript && appState !== "recording" && (
+          <Card style={{ padding: 20, marginTop: 20 }}>
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 14,
+            }}>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>
+                Conversation Transcript
+              </h3>
+              <Badge color="teal">Diarized</Badge>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               {transcript.split('\n').map((line, i) => {
                 const isNurse = line.startsWith('Nurse:');
                 const isPatient = line.startsWith('Patient:');
                 return (
                   <div key={i} style={{
-                    ...styles.transcriptLine,
-                    background: isNurse ? '#ebf8ff' : isPatient ? '#f0fff4' : 'transparent',
-                    borderLeft: isNurse ? '3px solid #3182ce' : isPatient ? '3px solid #38a169' : 'none',
+                    padding: "8px 12px",
+                    borderRadius: 8,
+                    fontSize: 13,
+                    color: C.textMid,
+                    lineHeight: 1.5,
+                    background: isNurse ? "#eff6ff" : isPatient ? "#f0fdf4" : "transparent",
+                    borderLeft: isNurse ? `3px solid #3b82f6` : isPatient ? `3px solid #22c55e` : "none",
                   }}>
-                    {line}
+                    {isNurse && <strong style={{ color: "#1d4ed8" }}>Nurse: </strong>}
+                    {isPatient && <strong style={{ color: "#15803d" }}>Patient: </strong>}
+                    {isNurse ? line.replace('Nurse: ', '') : isPatient ? line.replace('Patient: ', '') : line}
                   </div>
                 );
               })}
             </div>
-          </div>
+          </Card>
         )}
 
         {/* Generated Note */}
         {soapNote && (
-          <div style={styles.section}>
-            {soapNote.mode && (
-              <div style={styles.modeBadge}>
-                {MODES.find((m) => m.id === soapNote.mode)?.icon}{" "}
-                {MODES.find((m) => m.id === soapNote.mode)?.label}
+          <Card style={{ padding: 20, marginTop: 20 }}>
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 16,
+            }}>
+              <div>
+                <h3 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>
+                  Clinical Note — Draft
+                </h3>
+                {soapNote.mode && (
+                  <span style={{ fontSize: 12, color: C.textMuted }}>
+                    {MODES.find((m) => m.id === soapNote.mode)?.icon}{" "}
+                    {MODES.find((m) => m.id === soapNote.mode)?.label}
+                  </span>
+                )}
               </div>
-            )}
-            <h3 style={styles.sectionTitle}>Clinical Note — Draft</h3>
-            <div style={styles.soapBox}>
-              <pre style={styles.soapText}>{soapNote.soapNote}</pre>
+              <Badge color="amber">Draft</Badge>
             </div>
-            <div style={styles.disclaimer}>
+
+            <div style={{
+              background: C.offWhite,
+              border: `1px solid ${C.border}`,
+              borderRadius: 10,
+              padding: 16,
+              marginBottom: 14,
+            }}>
+              <pre style={{
+                whiteSpace: "pre-wrap",
+                fontFamily: font.body,
+                fontSize: 13,
+                color: C.textMid,
+                margin: 0,
+                lineHeight: 1.8,
+              }}>
+                {soapNote.soapNote}
+              </pre>
+            </div>
+
+            <div style={{
+              background: C.amberLight,
+              border: `1px solid ${C.amberBorder}`,
+              borderRadius: 8,
+              padding: "10px 14px",
+              fontSize: 12,
+              color: C.amber,
+              marginBottom: 10,
+            }}>
               ⚠ AI-generated draft. Review and verify before submitting to patient record.
             </div>
-            <div style={styles.meta}>
+
+            <div style={{ fontSize: 11, color: C.textLight }}>
               Note ID: {soapNote.noteId} · {new Date(soapNote.timestamp).toLocaleString()}
             </div>
-          </div>
+          </Card>
         )}
 
-        {/* Actions after done */}
+        {/* Done actions */}
         {appState === "done" && (
-          <div style={styles.actions}>
-            <button style={styles.secondaryButton} onClick={reset}>
-              New Assessment
-            </button>
-            <button style={styles.secondaryButton} onClick={loadHistory}>
+          <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+            <PrimaryBtn onClick={reset} style={{ flex: 1 }}>
+              + New Assessment
+            </PrimaryBtn>
+            <GhostBtn onClick={loadHistory} style={{ flex: 1 }}>
               View History
-            </button>
+            </GhostBtn>
           </div>
         )}
 
         {/* Note History */}
         {showHistory && (
-          <div style={styles.section}>
-            <h3 style={styles.sectionTitle}>Note History</h3>
-            {notes.length === 0 && (
-              <p style={styles.muted}>No saved notes yet.</p>
-            )}
-            {notes.map((note) => (
-              <div key={note.noteId} style={styles.historyItem}>
-                <div style={styles.historyMode}>
-                  {MODES.find((m) => m.id === note.mode)?.icon || "📋"}{" "}
-                  {MODES.find((m) => m.id === note.mode)?.label || "Assessment"}
-                </div>
-                <div style={styles.historyMeta}>
-                  {new Date(note.timestamp).toLocaleString()} · {note.status}
-                </div>
-                <p style={styles.historyTranscript}>
-                  {note.transcript?.slice(0, 120)}...
-                </p>
-              </div>
-            ))}
-            <button style={styles.ghostButton} onClick={() => setShowHistory(false)}>
-              Close History
-            </button>
-          </div>
-        )}
+          <Card style={{ padding: 20, marginTop: 20 }}>
+            <div style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 16,
+            }}>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>
+                Note History
+              </h3>
+              <GhostBtn onClick={() => setShowHistory(false)} style={{ padding: "6px 12px", fontSize: 12 }}>
+                Close
+              </GhostBtn>
+            </div>
 
-        {/* Footer */}
-        <div style={styles.footer}>
-          🔒 Audio deleted after 24hrs · Notes encrypted at rest · HIPAA-eligible AWS infrastructure
-        </div>
+            {notes.length === 0 ? (
+              <p style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 0" }}>
+                No saved notes yet.
+              </p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {notes.map((note) => (
+                  <div key={note.noteId} style={{
+                    background: C.offWhite,
+                    border: `1px solid ${C.border}`,
+                    borderRadius: 10,
+                    padding: "12px 14px",
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: C.text }}>
+                        {MODES.find((m) => m.id === note.mode)?.icon || "📋"}{" "}
+                        {MODES.find((m) => m.id === note.mode)?.label || "Assessment"}
+                      </span>
+                      <Badge color="teal">{note.status}</Badge>
+                    </div>
+                    <div style={{ fontSize: 12, color: C.textLight, marginBottom: 6 }}>
+                      {new Date(note.timestamp).toLocaleString()}
+                    </div>
+                    <p style={{ fontSize: 12, color: C.textMuted, margin: 0, lineHeight: 1.5 }}>
+                      {note.transcript?.slice(0, 120)}…
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
 
       </div>
     </div>
   );
 }
-
-const styles = {
-  container: {
-    minHeight: "100vh",
-    background: "#f0f4f8",
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "center",
-    padding: "2rem 1rem",
-    fontFamily: "'Segoe UI', system-ui, sans-serif",
-  },
-  card: {
-    background: "#fff",
-    borderRadius: "16px",
-    padding: "2rem",
-    maxWidth: "560px",
-    width: "100%",
-    boxShadow: "0 4px 24px rgba(0,0,0,0.08)",
-  },
-  header: { textAlign: "center", marginBottom: "2rem" },
-  title: { fontSize: "1.8rem", fontWeight: "700", color: "#1a365d", margin: 0 },
-  subtitle: { color: "#718096", marginTop: "0.25rem", fontSize: "0.95rem" },
-  userBar: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "0.75rem",
-    marginTop: "0.75rem",
-  },
-  userLabel: { fontSize: "0.82rem", color: "#718096" },
-  logoutButton: {
-    background: "transparent",
-    color: "#e53e3e",
-    border: "1px solid #fed7d7",
-    borderRadius: "6px",
-    padding: "0.25rem 0.65rem",
-    fontSize: "0.78rem",
-    cursor: "pointer",
-  },
-  centeredSection: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: "1rem",
-    marginBottom: "1rem",
-  },
-  instructions: {
-    color: "#4a5568",
-    textAlign: "center",
-    fontSize: "0.95rem",
-    lineHeight: "1.6",
-    maxWidth: "400px",
-  },
-  formBox: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "1rem",
-    marginBottom: "1rem",
-  },
-  formTitle: {
-    fontSize: "1.2rem",
-    fontWeight: "600",
-    color: "#1a365d",
-    margin: 0,
-  },
-  formSubtitle: {
-    color: "#718096",
-    fontSize: "0.88rem",
-    margin: 0,
-  },
-  fieldGroup: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.35rem",
-  },
-  label: {
-    fontSize: "0.88rem",
-    fontWeight: "600",
-    color: "#2d3748",
-  },
-  input: {
-    border: "1px solid #e2e8f0",
-    borderRadius: "8px",
-    padding: "0.65rem 0.85rem",
-    fontSize: "0.95rem",
-    color: "#2d3748",
-    outline: "none",
-    width: "100%",
-    boxSizing: "border-box",
-    background: "#fff",
-  },
-  modeBox: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "1rem",
-    marginBottom: "1rem",
-  },
-  modeTitle: {
-    fontSize: "1.2rem",
-    fontWeight: "600",
-    color: "#1a365d",
-    margin: 0,
-  },
-  modeSubtitle: {
-    color: "#718096",
-    fontSize: "0.88rem",
-    margin: 0,
-  },
-  modeList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.65rem",
-  },
-  modeCard: {
-    display: "flex",
-    alignItems: "center",
-    gap: "1rem",
-    background: "#f7fafc",
-    border: "1px solid #e2e8f0",
-    borderRadius: "10px",
-    padding: "0.9rem 1rem",
-    cursor: "pointer",
-    textAlign: "left",
-    width: "100%",
-  },
-  modeCardSelected: {
-    background: "#ebf8ff",
-    border: "1px solid #3182ce",
-  },
-  modeIcon: { fontSize: "1.5rem" },
-  modeText: { flex: 1 },
-  modeLabel: {
-    fontSize: "0.95rem",
-    fontWeight: "600",
-    color: "#2d3748",
-  },
-  modeDescription: {
-    fontSize: "0.8rem",
-    color: "#718096",
-    marginTop: "0.15rem",
-  },
-  modeCheck: {
-    color: "#3182ce",
-    fontWeight: "700",
-    fontSize: "1rem",
-  },
-  modeBadge: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "0.4rem",
-    background: "#ebf8ff",
-    border: "1px solid #bee3f8",
-    borderRadius: "6px",
-    padding: "0.35rem 0.75rem",
-    fontSize: "0.82rem",
-    color: "#2b6cb0",
-    fontWeight: "500",
-    marginBottom: "0.5rem",
-    alignSelf: "center",
-  },
-  primaryButtonFull: {
-    width: "100%",
-    background: "#3182ce",
-    color: "#fff",
-    border: "none",
-    borderRadius: "8px",
-    padding: "0.85rem",
-    fontSize: "0.95rem",
-    fontWeight: "600",
-    cursor: "pointer",
-  },
-  primaryButtonFullDisabled: {
-    width: "100%",
-    background: "#bee3f8",
-    color: "#fff",
-    border: "none",
-    borderRadius: "8px",
-    padding: "0.85rem",
-    fontSize: "0.95rem",
-    fontWeight: "600",
-    cursor: "not-allowed",
-  },
-  consentBox: {
-    background: "#f7fafc",
-    border: "1px solid #e2e8f0",
-    borderRadius: "12px",
-    padding: "1.5rem",
-    marginBottom: "1rem",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.75rem",
-  },
-  consentIcon: { fontSize: "2rem", textAlign: "center" },
-  consentTitle: {
-    fontSize: "1.2rem",
-    fontWeight: "600",
-    color: "#1a365d",
-    textAlign: "center",
-    margin: 0,
-  },
-  consentBody: {
-    color: "#4a5568",
-    fontSize: "0.95rem",
-    lineHeight: "1.6",
-    margin: 0,
-  },
-  consentList: {
-    color: "#4a5568",
-    fontSize: "0.88rem",
-    lineHeight: "2",
-    paddingLeft: "1.25rem",
-    margin: 0,
-  },
-  consentPrompt: {
-    color: "#718096",
-    fontSize: "0.85rem",
-    textAlign: "center",
-    margin: 0,
-  },
-  consentButton: {
-    width: "100%",
-    background: "#276749",
-    color: "#fff",
-    border: "none",
-    borderRadius: "8px",
-    padding: "0.85rem",
-    fontSize: "0.95rem",
-    fontWeight: "600",
-    cursor: "pointer",
-  },
-  recordingIndicator: {
-    display: "flex",
-    alignItems: "center",
-    gap: "0.5rem",
-    marginBottom: "0.5rem",
-  },
-  recordingDot: {
-    width: "12px",
-    height: "12px",
-    borderRadius: "50%",
-    background: "#e53e3e",
-    animation: "pulse 1s infinite",
-  },
-  recordingLabel: { color: "#e53e3e", fontWeight: "600", fontSize: "1rem" },
-  stopButton: {
-    background: "#e53e3e",
-    color: "#fff",
-    border: "none",
-    borderRadius: "50px",
-    padding: "1rem 2.5rem",
-    fontSize: "1.1rem",
-    fontWeight: "600",
-    cursor: "pointer",
-    minWidth: "220px",
-  },
-  primaryButton: {
-    background: "#3182ce",
-    color: "#fff",
-    border: "none",
-    borderRadius: "50px",
-    padding: "1rem 2.5rem",
-    fontSize: "1.1rem",
-    fontWeight: "600",
-    cursor: "pointer",
-    minWidth: "220px",
-  },
-  ghostButton: {
-    background: "transparent",
-    color: "#718096",
-    border: "1px solid #e2e8f0",
-    borderRadius: "8px",
-    padding: "0.6rem 1.25rem",
-    fontSize: "0.9rem",
-    cursor: "pointer",
-    alignSelf: "center",
-  },
-  status: {
-    textAlign: "center",
-    color: "#3182ce",
-    padding: "0.75rem",
-    background: "#ebf8ff",
-    borderRadius: "8px",
-    marginBottom: "1rem",
-    fontSize: "0.9rem",
-  },
-  error: {
-    textAlign: "center",
-    color: "#c53030",
-    padding: "0.75rem",
-    background: "#fff5f5",
-    borderRadius: "8px",
-    marginBottom: "1rem",
-    fontSize: "0.9rem",
-  },
-  timeoutBanner: {
-    background: "#fff5f5",
-    border: "1px solid #fc8181",
-    borderRadius: "8px",
-    padding: "0.75rem 1rem",
-    color: "#c53030",
-    fontSize: "0.88rem",
-    textAlign: "center",
-    marginBottom: "1rem",
-  },
-  section: {
-    marginTop: "1.5rem",
-    borderTop: "1px solid #e2e8f0",
-    paddingTop: "1.5rem",
-  },
-  sectionTitle: {
-    fontSize: "1rem",
-    fontWeight: "600",
-    color: "#2d3748",
-    marginBottom: "0.75rem",
-  },
-  transcriptBox: {
-    background: "#f7fafc",
-    borderRadius: "8px",
-    padding: "0.75rem",
-    border: "1px solid #e2e8f0",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.4rem",
-  },
-  transcriptLine: {
-    padding: "0.4rem 0.6rem",
-    borderRadius: "4px",
-    fontSize: "0.88rem",
-    color: "#2d3748",
-    lineHeight: "1.5",
-  },
-  soapBox: {
-    background: "#f7fafc",
-    borderRadius: "8px",
-    padding: "1rem",
-    border: "1px solid #e2e8f0",
-  },
-  soapText: {
-    whiteSpace: "pre-wrap",
-    fontFamily: "inherit",
-    fontSize: "0.88rem",
-    color: "#2d3748",
-    margin: 0,
-    lineHeight: "1.7",
-  },
-  disclaimer: {
-    marginTop: "0.75rem",
-    color: "#b7791f",
-    fontSize: "0.8rem",
-    background: "#fffff0",
-    padding: "0.5rem 0.75rem",
-    borderRadius: "6px",
-    border: "1px solid #f6e05e",
-  },
-  meta: { marginTop: "0.5rem", color: "#a0aec0", fontSize: "0.75rem" },
-  actions: {
-    display: "flex",
-    gap: "1rem",
-    marginTop: "1.5rem",
-    justifyContent: "center",
-  },
-  secondaryButton: {
-    background: "#edf2f7",
-    color: "#2d3748",
-    border: "none",
-    borderRadius: "8px",
-    padding: "0.6rem 1.25rem",
-    fontSize: "0.9rem",
-    fontWeight: "500",
-    cursor: "pointer",
-  },
-  historyItem: {
-    background: "#f7fafc",
-    borderRadius: "8px",
-    padding: "0.75rem",
-    marginBottom: "0.75rem",
-    border: "1px solid #e2e8f0",
-  },
-  historyMode: {
-    fontWeight: "600",
-    color: "#2d3748",
-    fontSize: "0.88rem",
-    marginBottom: "0.15rem",
-  },
-  historyMeta: { fontSize: "0.75rem", color: "#a0aec0", marginBottom: "0.25rem" },
-  historyTranscript: { fontSize: "0.85rem", color: "#4a5568", margin: 0 },
-  muted: { color: "#a0aec0", fontSize: "0.9rem" },
-  footer: {
-    marginTop: "2rem",
-    textAlign: "center",
-    fontSize: "0.75rem",
-    color: "#a0aec0",
-    borderTop: "1px solid #e2e8f0",
-    paddingTop: "1rem",
-  },
-};
 
 export default App;
