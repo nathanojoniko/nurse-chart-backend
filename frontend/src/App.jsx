@@ -5,7 +5,257 @@ const API = import.meta.env.VITE_API_URL;
 const NURSE_ID = "nurse-001";
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 
+const COGNITO_DOMAIN = `https://cognito-idp.us-east-1.amazonaws.com`;
+const USER_POOL_ID = import.meta.env.VITE_COGNITO_USER_POOL_ID;
+const CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID;
+
+async function cognitoLogin(username, password) {
+  const res = await fetch(`${COGNITO_DOMAIN}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-amz-json-1.1",
+      "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth",
+    },
+    body: JSON.stringify({
+      AuthFlow: "USER_PASSWORD_AUTH",
+      ClientId: CLIENT_ID,
+      AuthParameters: {
+        USERNAME: username,
+        PASSWORD: password,
+      },
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Login failed");
+  return data.AuthenticationResult;
+}
+
+async function cognitoSetNewPassword(username, newPassword, session) {
+  const res = await fetch(`${COGNITO_DOMAIN}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-amz-json-1.1",
+      "X-Amz-Target": "AWSCognitoIdentityProviderService.RespondToAuthChallenge",
+    },
+    body: JSON.stringify({
+      ChallengeName: "NEW_PASSWORD_REQUIRED",
+      ClientId: CLIENT_ID,
+      ChallengeResponses: {
+        USERNAME: username,
+        NEW_PASSWORD: newPassword,
+      },
+      Session: session,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Password change failed");
+  return data.AuthenticationResult;
+}
+
+function isTokenValid(idToken) {
+  try {
+    const payload = JSON.parse(atob(idToken.split(".")[1]));
+    return payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function LoginScreen({ onLogin }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [stage, setStage] = useState("login"); // login | newpassword
+  const [session, setSession] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const result = await cognitoLogin(username, password);
+      if (result?.IdToken) {
+        onLogin(result.IdToken, username);
+      }
+    } catch (err) {
+      if (err.message?.includes("NEW_PASSWORD_REQUIRED") || err.message?.includes("newPasswordRequired")) {
+        setStage("newpassword");
+      } else {
+        // Cognito returns challenge in a different way — check raw response
+        setError(err.message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLoginRaw = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch(`${COGNITO_DOMAIN}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-amz-json-1.1",
+          "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth",
+        },
+        body: JSON.stringify({
+          AuthFlow: "USER_PASSWORD_AUTH",
+          ClientId: CLIENT_ID,
+          AuthParameters: {
+            USERNAME: username,
+            PASSWORD: password,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (data.ChallengeName === "NEW_PASSWORD_REQUIRED") {
+        setSession(data.Session);
+        setStage("newpassword");
+      } else if (data.AuthenticationResult?.IdToken) {
+        onLogin(data.AuthenticationResult.IdToken, username);
+      } else {
+        setError(data.message || data.__type || "Login failed");
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSetNewPassword = async () => {
+    setError("");
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const result = await cognitoSetNewPassword(username, newPassword, session);
+      if (result?.IdToken) {
+        onLogin(result.IdToken, username);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={styles.container}>
+      <div style={styles.card}>
+        <div style={styles.header}>
+          <h1 style={styles.title}>ChartBuddy</h1>
+          <p style={styles.subtitle}>Voice to SOAP note in seconds</p>
+        </div>
+
+        {stage === "login" && (
+          <div style={styles.intakeBox}>
+            <h2 style={styles.intakeTitle}>Sign In</h2>
+            <p style={styles.intakeSubtitle}>Sign in with your ChartBuddy credentials.</p>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Username</label>
+              <input
+                style={styles.input}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="your@email.com"
+                autoCapitalize="none"
+              />
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Password</label>
+              <input
+                style={styles.input}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                onKeyDown={(e) => e.key === "Enter" && handleLoginRaw()}
+              />
+            </div>
+
+            {error && <div style={styles.error}>{error}</div>}
+
+            <button
+              style={username && password ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
+              onClick={handleLoginRaw}
+              disabled={loading || !username || !password}
+            >
+              {loading ? "Signing in..." : "Sign In"}
+            </button>
+          </div>
+        )}
+
+        {stage === "newpassword" && (
+          <div style={styles.intakeBox}>
+            <h2 style={styles.intakeTitle}>Set New Password</h2>
+            <p style={styles.intakeSubtitle}>
+              You need to set a new password before continuing.
+            </p>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>New Password</label>
+              <input
+                style={styles.input}
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Min 8 characters"
+              />
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Confirm New Password</label>
+              <input
+                style={styles.input}
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Repeat password"
+                onKeyDown={(e) => e.key === "Enter" && handleSetNewPassword()}
+              />
+            </div>
+
+            {error && <div style={styles.error}>{error}</div>}
+
+            <button
+              style={newPassword && confirmPassword ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
+              onClick={handleSetNewPassword}
+              disabled={loading || !newPassword || !confirmPassword}
+            >
+              {loading ? "Setting password..." : "Set Password & Sign In"}
+            </button>
+          </div>
+        )}
+
+        <div style={styles.footer}>
+          🔒 HIPAA-eligible AWS infrastructure · Encrypted at rest
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
+  const [idToken, setIdToken] = useState(() => {
+    const t = sessionStorage.getItem("cb_id_token");
+    return t && isTokenValid(t) ? t : null;
+  });
+  const [nurseUsername, setNurseUsername] = useState(
+    () => sessionStorage.getItem("cb_username") || ""
+  );
+
   const [appState, setAppState] = useState("idle");
   const [transcript, setTranscript] = useState("");
   const [soapNote, setSoapNote] = useState(null);
@@ -25,6 +275,21 @@ function App() {
   const audioChunksRef = useRef([]);
   const inactivityTimerRef = useRef(null);
 
+  const handleLogin = (token, username) => {
+    sessionStorage.setItem("cb_id_token", token);
+    sessionStorage.setItem("cb_username", username);
+    setIdToken(token);
+    setNurseUsername(username);
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem("cb_id_token");
+    sessionStorage.removeItem("cb_username");
+    setIdToken(null);
+    setNurseUsername("");
+    reset();
+  };
+
   const resetInactivityTimer = useCallback(() => {
     clearTimeout(inactivityTimerRef.current);
     inactivityTimerRef.current = setTimeout(() => {
@@ -42,6 +307,7 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!idToken) return;
     const events = ["mousemove", "mousedown", "keypress", "touchstart", "scroll"];
     events.forEach((e) => window.addEventListener(e, resetInactivityTimer));
     resetInactivityTimer();
@@ -49,7 +315,9 @@ function App() {
       events.forEach((e) => window.removeEventListener(e, resetInactivityTimer));
       clearTimeout(inactivityTimerRef.current);
     };
-  }, [resetInactivityTimer]);
+  }, [resetInactivityTimer, idToken]);
+
+  const authHeaders = () => ({ Authorization: idToken });
 
   const startRecording = async () => {
     setError("");
@@ -90,9 +358,9 @@ function App() {
     try {
       setAppState("uploading");
       const presignRes = await axios.post(`${API}/presign`, {
-        nurseId: NURSE_ID,
+        nurseId: nurseUsername,
         fileType: "audio/webm",
-      });
+      }, { headers: authHeaders() });
       const { uploadUrl, audioKey } = presignRes.data;
 
       await axios.put(uploadUrl, audioBlob, {
@@ -102,8 +370,8 @@ function App() {
       setAppState("transcribing");
       const transcribeRes = await axios.post(`${API}/transcribe`, {
         audioKey,
-        nurseId: NURSE_ID,
-      });
+        nurseId: nurseUsername,
+      }, { headers: authHeaders() });
       const transcriptText = transcribeRes.data.transcript;
       setTranscript(transcriptText);
 
@@ -116,9 +384,9 @@ function App() {
       setAppState("generating");
       const generateRes = await axios.post(`${API}/generate`, {
         transcript: transcriptText,
-        nurseId: NURSE_ID,
+        nurseId: nurseUsername,
         patient,
-      });
+      }, { headers: authHeaders() });
       setSoapNote(generateRes.data);
       setAppState("done");
     } catch (err) {
@@ -129,7 +397,9 @@ function App() {
 
   const loadHistory = async () => {
     try {
-      const res = await axios.get(`${API}/notes?nurseId=${NURSE_ID}`);
+      const res = await axios.get(`${API}/notes?nurseId=${nurseUsername}`, {
+        headers: authHeaders(),
+      });
       setNotes(res.data.notes || res.data);
       setShowHistory(true);
     } catch (err) {
@@ -166,6 +436,8 @@ function App() {
     done: "",
   };
 
+  if (!idToken) return <LoginScreen onLogin={handleLogin} />;
+
   return (
     <div style={styles.container}>
       <div style={styles.card}>
@@ -174,6 +446,10 @@ function App() {
         <div style={styles.header}>
           <h1 style={styles.title}>ChartBuddy</h1>
           <p style={styles.subtitle}>Voice to SOAP note in seconds</p>
+          <div style={styles.userBar}>
+            <span style={styles.userLabel}>👤 {nurseUsername}</span>
+            <button style={styles.logoutButton} onClick={handleLogout}>Sign Out</button>
+          </div>
         </div>
 
         {/* Session timeout banner */}
@@ -450,6 +726,26 @@ const styles = {
   header: { textAlign: "center", marginBottom: "2rem" },
   title: { fontSize: "1.8rem", fontWeight: "700", color: "#1a365d", margin: 0 },
   subtitle: { color: "#718096", marginTop: "0.25rem", fontSize: "0.95rem" },
+  userBar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "0.75rem",
+    marginTop: "0.75rem",
+  },
+  userLabel: {
+    fontSize: "0.82rem",
+    color: "#718096",
+  },
+  logoutButton: {
+    background: "transparent",
+    color: "#e53e3e",
+    border: "1px solid #fed7d7",
+    borderRadius: "6px",
+    padding: "0.25rem 0.65rem",
+    fontSize: "0.78rem",
+    cursor: "pointer",
+  },
   centeredSection: {
     display: "flex",
     flexDirection: "column",
@@ -510,6 +806,7 @@ const styles = {
     outline: "none",
     width: "100%",
     boxSizing: "border-box",
+    background: "#fff",
   },
   textarea: {
     border: "1px solid #e2e8f0",
@@ -522,6 +819,7 @@ const styles = {
     boxSizing: "border-box",
     resize: "vertical",
     fontFamily: "inherit",
+    background: "#fff",
   },
   primaryButtonFull: {
     width: "100%",
