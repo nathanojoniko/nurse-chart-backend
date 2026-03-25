@@ -4,6 +4,7 @@ import uuid
 import os
 import time
 import urllib.request
+import base64
 from datetime import datetime
 
 s3_client = boto3.client('s3', region_name='us-east-1')
@@ -13,6 +14,9 @@ dynamodb = boto3.resource('dynamodb')
 
 AUDIO_BUCKET = os.environ.get('AUDIO_BUCKET', 'nurse-chart-audio-658150330788')
 NOTES_TABLE = os.environ.get('NOTES_TABLE', 'nurse-chart-notes-dev')
+USER_POOL_ID = os.environ.get('USER_POOL_ID', '')
+COGNITO_CLIENT_ID = os.environ.get('COGNITO_CLIENT_ID', '')
+AWS_REGION = 'us-east-1'
 
 CORS = {
     'Access-Control-Allow-Origin': '*',
@@ -20,8 +24,76 @@ CORS = {
     'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS'
 }
 
+_jwks_cache = None
+
+def get_jwks():
+    global _jwks_cache
+    if _jwks_cache:
+        return _jwks_cache
+    url = f"https://cognito-idp.{AWS_REGION}.amazonaws.com/{USER_POOL_ID}/.well-known/jwks.json"
+    with urllib.request.urlopen(url) as r:
+        _jwks_cache = json.loads(r.read().decode())
+    return _jwks_cache
+
+def base64url_decode(s):
+    s += '=' * (4 - len(s) % 4)
+    return base64.urlsafe_b64decode(s)
+
+def verify_jwt(token):
+    try:
+        header_b64, payload_b64, sig_b64 = token.split('.')
+    except ValueError:
+        raise ValueError("Malformed token")
+
+    header = json.loads(base64url_decode(header_b64))
+    payload = json.loads(base64url_decode(payload_b64))
+
+    if payload.get('exp', 0) < time.time():
+        raise ValueError("Token expired")
+
+    token_use = payload.get('token_use')
+    if token_use not in ('id', 'access'):
+        raise ValueError(f"Invalid token_use: {token_use}")
+
+    jwks = get_jwks()
+    kid = header.get('kid')
+    key = next((k for k in jwks['keys'] if k['kid'] == kid), None)
+    if not key:
+        raise ValueError("Public key not found")
+
+    from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
+    from cryptography.hazmat.backends import default_backend
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    def b64_to_int(b64):
+        return int.from_bytes(base64url_decode(b64), 'big')
+
+    pub_key = RSAPublicNumbers(
+        e=b64_to_int(key['e']),
+        n=b64_to_int(key['n'])
+    ).public_key(default_backend())
+
+    message = f"{header_b64}.{payload_b64}".encode()
+    signature = base64url_decode(sig_b64)
+
+    pub_key.verify(signature, message, padding.PKCS1v15(), hashes.SHA256())
+    return payload
+
+
+def get_nurse_id(event):
+    auth = event.get('headers', {}).get('Authorization') or \
+           event.get('headers', {}).get('authorization', '')
+    if not auth.startswith('Bearer '):
+        raise ValueError("Missing Authorization header")
+    token = auth[7:]
+    payload = verify_jwt(token)
+    return payload.get('sub')
+
+
 def respond(status, body):
     return {'statusCode': status, 'headers': CORS, 'body': json.dumps(body)}
+
 
 def handler(event, context):
     path = event.get('path')
@@ -30,13 +102,23 @@ def handler(event, context):
     if http_method == 'OPTIONS':
         return {'statusCode': 200, 'headers': CORS, 'body': ''}
 
+    if path == '/auth/login' and http_method == 'POST':
+        return handle_login(event)
+
+    if path == '/auth/set-password' and http_method == 'POST':
+        return handle_set_password(event)
+
+    try:
+        nurse_id = get_nurse_id(event)
+    except ValueError as e:
+        return respond(401, {'error': str(e)})
+
     try:
         body = json.loads(event.get('body') or '{}')
     except json.JSONDecodeError:
         return respond(400, {'error': 'Invalid JSON'})
 
     if path == '/presign' and http_method == 'POST':
-        nurse_id = body.get('nurseId', 'unknown')
         audio_key = f"recordings/{nurse_id}/{uuid.uuid4()}.webm"
         url = s3_client.generate_presigned_url(
             'put_object',
@@ -47,7 +129,6 @@ def handler(event, context):
 
     if path == '/transcribe' and http_method == 'POST':
         audio_key = body.get('audioKey')
-        nurse_id = body.get('nurseId', 'unknown')
         if not audio_key:
             return respond(400, {'error': 'audioKey is required'})
 
@@ -57,10 +138,7 @@ def handler(event, context):
             Media={'MediaFileUri': f"s3://{AUDIO_BUCKET}/{audio_key}"},
             MediaFormat='webm',
             LanguageCode='en-US',
-            Settings={
-                'ShowSpeakerLabels': True,
-                'MaxSpeakerLabels': 2
-            }
+            Settings={'ShowSpeakerLabels': True, 'MaxSpeakerLabels': 2}
         )
 
         for _ in range(55):
@@ -72,10 +150,8 @@ def handler(event, context):
                 with urllib.request.urlopen(transcript_url) as r:
                     data = json.loads(r.read().decode())
 
-                # Build speaker-labeled transcript
                 items = data['results']['items']
                 segments = data['results'].get('speaker_labels', {}).get('segments', [])
-
                 labeled_lines = []
                 for seg in segments:
                     speaker = seg['speaker_label']
@@ -92,7 +168,6 @@ def handler(event, context):
                         labeled_lines.append(f"{label}: {' '.join(words)}")
 
                 transcript_text = '\n'.join(labeled_lines)
-
                 try:
                     transcribe.delete_transcription_job(TranscriptionJobName=job_name)
                 except:
@@ -111,53 +186,20 @@ def handler(event, context):
 
             time.sleep(1)
 
-        return respond(202, {'message': 'Still processing', 'jobName': job_name, 'status': 'in_progress'})
+        return respond(202, {'message': 'Still processing', 'jobName': job_name})
 
     if path == '/generate' and http_method == 'POST':
         transcript = body.get('transcript')
-        nurse_id = body.get('nurseId', 'unknown')
         if not transcript:
             return respond(400, {'error': 'transcript is required'})
 
-        prompt = f"""You are ChartBuddy, an expert clinical documentation assistant specializing in nursing assessments.
-
-Your task is to convert the recorded nurse-patient conversation below into a professional SOAP note using standard nursing language and a systematic head-to-toe assessment format.
-
-INSTRUCTIONS:
-- Use formal nursing terminology (e.g., "patient denies", "patient reports", "within defined limits", "no acute distress")
-- Organize the Objective section using head-to-toe body system order
-- For any body system not mentioned in the conversation, write "Not assessed this encounter"
-- Never fabricate clinical findings — only document what is explicitly stated
-- Ignore greetings, small talk, and non-clinical exchanges
-- Use approved nursing abbreviations where appropriate (e.g., BP, HR, RR, SpO2, c/o, WDL, NAD, A&Ox4)
-
-OUTPUT FORMAT — use exactly these section headers:
-
-SUBJECTIVE
-Chief Complaint: [patient's stated reason for visit in their own words]
-History of Present Illness: [onset, location, duration, character, aggravating/relieving factors, severity, radiation — only what is documented]
-Current Medications: [list if mentioned, otherwise "Not reported"]
-Allergies: [if mentioned, otherwise "Not reported"]
-Review of Systems: [relevant positives and pertinent negatives by system]
-
-OBJECTIVE
-Vital Signs: [BP, HR, RR, Temp, SpO2, Pain scale — only values mentioned]
-General: [overall appearance, level of distress, orientation]
-Neurological: [LOC, orientation, behavior, speech]
-HEENT: [head, eyes, ears, nose, throat findings]
-Cardiovascular: [heart rate/rhythm, peripheral pulses, edema, capillary refill]
-Respiratory: [breath sounds, work of breathing, oxygen requirements]
-Gastrointestinal: [abdomen assessment, bowel sounds, nausea/vomiting/appetite]
-Genitourinary: [urinary output, complaints — if discussed]
-Musculoskeletal: [mobility, strength, gait, pain with movement]
-Integumentary: [skin color, temperature, moisture, integrity, wounds/rashes]
-Psychosocial: [mood, affect, support system, concerns expressed]
-
-ASSESSMENT
-[Numbered list of nursing diagnoses or active clinical concerns, stated in nursing problem format, e.g. "1. Acute pain related to... as evidenced by..."]
-
-PLAN
-[Numbered nursing interventions and follow-up actions. Include: patient education provided, referrals, pending orders or labs if mentioned, and next assessment plan]
+        prompt = f"""You are a clinical documentation assistant for nurses.
+The following is a recorded conversation between a nurse and patient during a clinical assessment.
+Speakers are labeled as Nurse and Patient.
+Extract only the clinically relevant information and convert it into a structured SOAP note.
+Use four clearly labeled sections: Subjective, Objective, Assessment, and Plan.
+Use standard clinical language. If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
 
 Conversation:
 {transcript}"""
@@ -186,11 +228,86 @@ Conversation:
         return respond(200, item)
 
     if path == '/notes' and http_method == 'GET':
-        nurse_id = (event.get('queryStringParameters') or {}).get('nurseId', 'unknown')
         table = dynamodb.Table(NOTES_TABLE)
-        response = table.query(
+        result = table.query(
             KeyConditionExpression=boto3.dynamodb.conditions.Key('nurseId').eq(nurse_id)
         )
-        return respond(200, {'notes': response.get('Items', []), 'count': response.get('Count', 0)})
+        return respond(200, {'notes': result.get('Items', []), 'count': result.get('Count', 0)})
 
     return respond(404, {'error': 'Route not found'})
+
+
+def handle_login(event):
+    try:
+        body = json.loads(event.get('body') or '{}')
+    except json.JSONDecodeError:
+        return respond(400, {'error': 'Invalid JSON'})
+
+    email = body.get('email')
+    password = body.get('password')
+
+    if not email or not password:
+        return respond(400, {'error': 'email and password required'})
+
+    cognito = boto3.client('cognito-idp', region_name=AWS_REGION)
+    try:
+        result = cognito.initiate_auth(
+            AuthFlow='USER_PASSWORD_AUTH',
+            AuthParameters={'USERNAME': email, 'PASSWORD': password},
+            ClientId=COGNITO_CLIENT_ID
+        )
+
+        if result.get('ChallengeName') == 'NEW_PASSWORD_REQUIRED':
+            return respond(200, {
+                'challenge': 'NEW_PASSWORD_REQUIRED',
+                'session': result['Session']
+            })
+
+        tokens = result['AuthenticationResult']
+        return respond(200, {
+            'idToken': tokens['IdToken'],
+            'accessToken': tokens['AccessToken'],
+            'refreshToken': tokens['RefreshToken'],
+            'expiresIn': tokens['ExpiresIn']
+        })
+
+    except cognito.exceptions.NotAuthorizedException:
+        return respond(401, {'error': 'Invalid email or password'})
+    except cognito.exceptions.UserNotFoundException:
+        return respond(401, {'error': 'Invalid email or password'})
+    except Exception as e:
+        return respond(500, {'error': str(e)})
+
+
+def handle_set_password(event):
+    try:
+        body = json.loads(event.get('body') or '{}')
+    except json.JSONDecodeError:
+        return respond(400, {'error': 'Invalid JSON'})
+
+    email = body.get('email')
+    new_password = body.get('newPassword')
+    session = body.get('session')
+
+    if not all([email, new_password, session]):
+        return respond(400, {'error': 'email, newPassword, and session required'})
+
+    cognito = boto3.client('cognito-idp', region_name=AWS_REGION)
+    try:
+        result = cognito.respond_to_auth_challenge(
+            ClientId=COGNITO_CLIENT_ID,
+            ChallengeName='NEW_PASSWORD_REQUIRED',
+            Session=session,
+            ChallengeResponses={
+                'USERNAME': email,
+                'NEW_PASSWORD': new_password
+            }
+        )
+        tokens = result['AuthenticationResult']
+        return respond(200, {
+            'idToken': tokens['IdToken'],
+            'accessToken': tokens['AccessToken'],
+            'refreshToken': tokens['RefreshToken'],
+        })
+    except Exception as e:
+        return respond(400, {'error': str(e)})
