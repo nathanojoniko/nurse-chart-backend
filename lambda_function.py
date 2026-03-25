@@ -24,62 +24,6 @@ CORS = {
     'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS'
 }
 
-_jwks_cache = None
-
-def get_jwks():
-    global _jwks_cache
-    if _jwks_cache:
-        return _jwks_cache
-    url = f"https://cognito-idp.{AWS_REGION}.amazonaws.com/{USER_POOL_ID}/.well-known/jwks.json"
-    with urllib.request.urlopen(url) as r:
-        _jwks_cache = json.loads(r.read().decode())
-    return _jwks_cache
-
-def base64url_decode(s):
-    s += '=' * (4 - len(s) % 4)
-    return base64.urlsafe_b64decode(s)
-
-def verify_jwt(token):
-    try:
-        header_b64, payload_b64, sig_b64 = token.split('.')
-    except ValueError:
-        raise ValueError("Malformed token")
-
-    header = json.loads(base64url_decode(header_b64))
-    payload = json.loads(base64url_decode(payload_b64))
-
-    if payload.get('exp', 0) < time.time():
-        raise ValueError("Token expired")
-
-    token_use = payload.get('token_use')
-    if token_use not in ('id', 'access'):
-        raise ValueError(f"Invalid token_use: {token_use}")
-
-    jwks = get_jwks()
-    kid = header.get('kid')
-    key = next((k for k in jwks['keys'] if k['kid'] == kid), None)
-    if not key:
-        raise ValueError("Public key not found")
-
-    from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
-    from cryptography.hazmat.backends import default_backend
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric import padding
-
-    def b64_to_int(b64):
-        return int.from_bytes(base64url_decode(b64), 'big')
-
-    pub_key = RSAPublicNumbers(
-        e=b64_to_int(key['e']),
-        n=b64_to_int(key['n'])
-    ).public_key(default_backend())
-
-    message = f"{header_b64}.{payload_b64}".encode()
-    signature = base64url_decode(sig_b64)
-
-    pub_key.verify(signature, message, padding.PKCS1v15(), hashes.SHA256())
-    return payload
-
 
 def get_nurse_id(event):
     auth = event.get('headers', {}).get('Authorization') or \
@@ -87,8 +31,36 @@ def get_nurse_id(event):
     if not auth.startswith('Bearer '):
         raise ValueError("Missing Authorization header")
     token = auth[7:]
-    payload = verify_jwt(token)
-    return payload.get('sub')
+
+    parts = token.split('.')
+    if len(parts) != 3:
+        raise ValueError("Malformed token")
+
+    payload_b64 = parts[1]
+    payload_b64 += '=' * (4 - len(payload_b64) % 4)
+    payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+
+    if payload.get('exp', 0) < time.time():
+        raise ValueError("Token expired")
+
+    token_use = payload.get('token_use')
+
+    if token_use == 'access':
+        cognito = boto3.client('cognito-idp', region_name=AWS_REGION)
+        try:
+            result = cognito.get_user(AccessToken=token)
+            return result['Username']
+        except Exception:
+            raise ValueError("Invalid or expired token")
+
+    elif token_use == 'id':
+        sub = payload.get('sub')
+        if not sub:
+            raise ValueError("No sub in token")
+        return sub
+
+    else:
+        raise ValueError(f"Invalid token_use: {token_use}")
 
 
 def respond(status, body):
