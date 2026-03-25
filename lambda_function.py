@@ -23,6 +23,134 @@ CORS = {
 def respond(status, body):
     return {'statusCode': status, 'headers': CORS, 'body': json.dumps(body)}
 
+def build_prompt(transcript, mode):
+    base = f"""You are a clinical documentation assistant for nurses.
+The following is a recorded conversation between a nurse and patient.
+Speakers are labeled as Nurse and Patient.
+Extract only the clinically relevant information.
+Use standard nursing language and frameworks.
+If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
+
+Conversation:
+{transcript}"""
+
+    if mode == 'rounding':
+        return f"""You are a clinical documentation assistant for nurses.
+The following is a recorded conversation between a nurse and patient during a rounding assessment.
+Speakers are labeled as Nurse and Patient.
+Extract only the clinically relevant information and convert it into a structured head-to-toe nursing SOAP note.
+
+Use these four clearly labeled sections:
+
+SUBJECTIVE:
+Document chief complaint, symptoms reported by patient, pain scale if mentioned, and relevant history discussed.
+
+OBJECTIVE:
+Document any vital signs, physical findings, and head-to-toe system findings mentioned:
+- Neurological
+- Cardiovascular
+- Respiratory
+- Gastrointestinal
+- Genitourinary
+- Musculoskeletal
+- Integumentary
+- Psychosocial
+Only include systems that were discussed. Write 'Not assessed' for others.
+
+ASSESSMENT:
+Document nursing diagnoses or clinical impressions based on findings.
+
+PLAN:
+Document nursing interventions, patient education provided, and follow-up actions.
+
+Use standard nursing language. If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
+
+Conversation:
+{transcript}"""
+
+    elif mode == 'medication':
+        return f"""You are a clinical documentation assistant for nurses.
+The following is a recorded conversation during a medication administration encounter.
+Speakers are labeled as Nurse and Patient.
+Extract only the clinically relevant information and convert it into a structured medication administration note.
+
+Use these clearly labeled sections:
+
+MEDICATION ADMINISTERED:
+List each medication with: name, dose, route, time, and indication if mentioned.
+
+PRE-ADMINISTRATION ASSESSMENT:
+Document any allergies verified, vital signs checked, patient identity confirmed (two identifiers), and relevant lab values discussed.
+
+PATIENT RESPONSE:
+Document how the patient tolerated the medication, any immediate reactions, complaints, or observations noted after administration.
+
+PATIENT EDUCATION:
+Document any teaching provided about the medication — purpose, side effects, what to report.
+
+NURSE SIGNATURE LINE:
+Administered by: [nurse to complete]
+Date/Time: [nurse to complete]
+
+Use standard nursing/MAR language. If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
+
+Conversation:
+{transcript}"""
+
+    elif mode == 'procedure':
+        return f"""You are a clinical documentation assistant for nurses.
+The following is a recorded conversation during a clinical procedure or lab draw.
+Speakers are labeled as Nurse and Patient.
+Extract only the clinically relevant information and convert it into a structured procedure note.
+
+Use these clearly labeled sections:
+
+PROCEDURE:
+Document the name of the procedure or lab draw performed.
+
+INDICATION:
+Document the clinical reason the procedure was performed.
+
+CONSENT:
+Document whether verbal or written consent was obtained and any relevant discussion.
+
+PROCEDURE DETAILS:
+Document the steps performed, equipment used, site if applicable, number of attempts, and any complications or difficulties encountered.
+
+SPECIMEN / RESULTS:
+Document any specimens collected, labs drawn, or immediate results if available.
+
+PATIENT TOLERANCE:
+Document how the patient tolerated the procedure — pain level, cooperation, adverse reactions.
+
+POST-PROCEDURE ASSESSMENT:
+Document the patient's condition after the procedure, any instructions given, and follow-up plan.
+
+NURSE SIGNATURE LINE:
+Performed by: [nurse to complete]
+Date/Time: [nurse to complete]
+
+Use standard nursing language. If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
+
+Conversation:
+{transcript}"""
+
+    else:
+        return f"""You are a clinical documentation assistant for nurses.
+The following is a recorded conversation between a nurse and patient.
+Speakers are labeled as Nurse and Patient.
+Extract only the clinically relevant information and convert it into a structured nursing SOAP note.
+Use four clearly labeled sections: Subjective, Objective, Assessment, and Plan.
+Use standard nursing language. If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
+
+Conversation:
+{transcript}"""
+
 def handler(event, context):
     path = event.get('path')
     http_method = event.get('httpMethod')
@@ -115,41 +243,13 @@ def handler(event, context):
     if path == '/generate' and http_method == 'POST':
         transcript = body.get('transcript')
         nurse_id = body.get('nurseId', 'unknown')
+        mode = body.get('mode', 'rounding')
         patient = body.get('patient', {})
 
         if not transcript:
             return respond(400, {'error': 'transcript is required'})
 
-        patient_name = patient.get('name', 'Unknown')
-        patient_dob = patient.get('dob', 'Unknown')
-        reason_for_visit = patient.get('reasonForVisit', 'Not specified')
-        medications = patient.get('medications', 'Not documented')
-        allergies = patient.get('allergies', 'Not documented')
-
-        prompt = f"""You are a clinical documentation assistant for nurses.
-
-Patient Information:
-- Name: {patient_name}
-- Date of Birth: {patient_dob}
-- Reason for Visit: {reason_for_visit}
-- Current Medications: {medications}
-- Allergies: {allergies}
-
-The following is a recorded conversation between a nurse and patient during a clinical assessment.
-Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information and convert it into a structured nursing SOAP note.
-Use four clearly labeled sections: Subjective, Objective, Assessment, and Plan.
-Use standard nursing language and frameworks, not physician language.
-In the Subjective section, include the reason for visit and any symptoms reported by the patient.
-In the Objective section, include any vitals, physical findings, or observations mentioned.
-In the Assessment section, include nursing diagnoses or clinical impressions.
-In the Plan section, include nursing interventions, patient education, and follow-up.
-Reference the patient's medications and allergies where clinically relevant.
-If information for a section is not present in the conversation, write 'Not documented.'
-Ignore greetings, small talk, and non-clinical exchanges.
-
-Conversation:
-{transcript}"""
+        prompt = build_prompt(transcript, mode)
 
         response = bedrock.invoke_model(
             modelId='amazon.nova-micro-v1:0',
@@ -169,14 +269,9 @@ Conversation:
             'timestamp': datetime.utcnow().isoformat(),
             'transcript': transcript,
             'soapNote': note_text,
+            'mode': mode,
             'status': 'draft',
-            'patient': {
-                'name': patient_name,
-                'dob': patient_dob,
-                'reasonForVisit': reason_for_visit,
-                'medications': medications,
-                'allergies': allergies,
-            }
+            'patient': patient,
         }
         table.put_item(Item=item)
         return respond(200, item)

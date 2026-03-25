@@ -7,6 +7,27 @@ const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const COGNITO_DOMAIN = `https://cognito-idp.us-east-1.amazonaws.com`;
 const CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID;
 
+const MODES = [
+  {
+    id: "rounding",
+    label: "Rounding",
+    icon: "🩺",
+    description: "Head-to-toe nursing assessment",
+  },
+  {
+    id: "medication",
+    label: "Medication Administration",
+    icon: "💊",
+    description: "MAR-style medication documentation",
+  },
+  {
+    id: "procedure",
+    label: "Procedure / Lab",
+    icon: "🧪",
+    description: "Procedure note or lab draw documentation",
+  },
+];
+
 async function cognitoSetNewPassword(username, newPassword, session) {
   const res = await fetch(`${COGNITO_DOMAIN}`, {
     method: "POST",
@@ -214,6 +235,7 @@ function App() {
   );
 
   const [appState, setAppState] = useState("idle");
+  const [selectedMode, setSelectedMode] = useState(null);
   const [transcript, setTranscript] = useState("");
   const [soapNote, setSoapNote] = useState(null);
   const [error, setError] = useState("");
@@ -252,6 +274,7 @@ function App() {
       setSoapNote(null);
       setError("");
       setShowHistory(false);
+      setSelectedMode(null);
     }, INACTIVITY_TIMEOUT_MS);
   }, []);
 
@@ -292,7 +315,7 @@ function App() {
       setAppState("recording");
     } catch (err) {
       setError("Microphone access denied. Please allow microphone access and try again.");
-      setAppState("consent");
+      setAppState("mode");
     }
   };
 
@@ -334,6 +357,7 @@ function App() {
       const generateRes = await axios.post(`${API}/generate`, {
         transcript: transcriptText,
         nurseId: nurseUsername,
+        mode: selectedMode,
         patient: {},
       }, { headers: authHeaders() });
       setSoapNote(generateRes.data);
@@ -363,17 +387,21 @@ function App() {
     setError("");
     setShowHistory(false);
     setTimedOut(false);
+    setSelectedMode(null);
     resetInactivityTimer();
   };
+
+  const currentMode = MODES.find((m) => m.id === selectedMode);
 
   const statusMessage = {
     idle: "",
     consent: "",
+    mode: "",
     recording: "Recording in progress — speak naturally.",
     processing: "Processing audio...",
     uploading: "Uploading securely to AWS...",
     transcribing: "Transcribing conversation... (20–30 seconds)",
-    generating: "Generating SOAP note with AI...",
+    generating: "Generating note with AI...",
     done: "",
   };
 
@@ -386,7 +414,7 @@ function App() {
         {/* Header */}
         <div style={styles.header}>
           <h1 style={styles.title}>ChartBuddy</h1>
-          <p style={styles.subtitle}>Voice to SOAP note in seconds</p>
+          <p style={styles.subtitle}>Voice to clinical note in seconds</p>
           <div style={styles.userBar}>
             <span style={styles.userLabel}>👤 {nurseUsername}</span>
             <button style={styles.logoutButton} onClick={handleLogout}>Sign Out</button>
@@ -432,11 +460,11 @@ function App() {
               <li>This system runs on HIPAA-eligible AWS infrastructure</li>
             </ul>
             <p style={styles.consentPrompt}>
-              By tapping <strong>Patient Consents — Start Recording</strong>, the
+              By tapping <strong>Patient Consents — Continue</strong>, the
               patient confirms they understand and agree to this recording.
             </p>
-            <button style={styles.consentButton} onClick={startRecording}>
-              Patient Consents — Start Recording
+            <button style={styles.consentButton} onClick={() => setAppState("mode")}>
+              Patient Consents — Continue
             </button>
             <button style={styles.ghostButton} onClick={reset}>
               Cancel
@@ -444,13 +472,59 @@ function App() {
           </div>
         )}
 
-        {/* SCREEN 3: Recording */}
+        {/* SCREEN 3: Mode Selection */}
+        {appState === "mode" && (
+          <div style={styles.modeBox}>
+            <h2 style={styles.modeTitle}>Select Assessment Type</h2>
+            <p style={styles.modeSubtitle}>
+              Choose the type of documentation for this encounter.
+            </p>
+            <div style={styles.modeList}>
+              {MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  style={{
+                    ...styles.modeCard,
+                    ...(selectedMode === mode.id ? styles.modeCardSelected : {}),
+                  }}
+                  onClick={() => setSelectedMode(mode.id)}
+                >
+                  <span style={styles.modeIcon}>{mode.icon}</span>
+                  <div style={styles.modeText}>
+                    <div style={styles.modeLabel}>{mode.label}</div>
+                    <div style={styles.modeDescription}>{mode.description}</div>
+                  </div>
+                  {selectedMode === mode.id && (
+                    <span style={styles.modeCheck}>✓</span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <button
+              style={selectedMode ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
+              onClick={() => selectedMode && startRecording()}
+              disabled={!selectedMode}
+            >
+              Start Recording
+            </button>
+            <button style={styles.ghostButton} onClick={() => setAppState("consent")}>
+              Back
+            </button>
+          </div>
+        )}
+
+        {/* SCREEN 4: Recording */}
         {appState === "recording" && (
           <div style={styles.centeredSection}>
             <div style={styles.recordingIndicator}>
               <div style={styles.recordingDot} />
               <span style={styles.recordingLabel}>Recording</span>
             </div>
+            {currentMode && (
+              <div style={styles.modeBadge}>
+                {currentMode.icon} {currentMode.label}
+              </div>
+            )}
             <p style={styles.instructions}>
               Speak naturally with your patient. Tap Stop when the
               assessment is complete.
@@ -491,10 +565,16 @@ function App() {
           </div>
         )}
 
-        {/* SOAP Note */}
+        {/* Generated Note */}
         {soapNote && (
           <div style={styles.section}>
-            <h3 style={styles.sectionTitle}>SOAP Note — Draft</h3>
+            {soapNote.mode && (
+              <div style={styles.modeBadge}>
+                {MODES.find((m) => m.id === soapNote.mode)?.icon}{" "}
+                {MODES.find((m) => m.id === soapNote.mode)?.label}
+              </div>
+            )}
+            <h3 style={styles.sectionTitle}>Clinical Note — Draft</h3>
             <div style={styles.soapBox}>
               <pre style={styles.soapText}>{soapNote.soapNote}</pre>
             </div>
@@ -528,6 +608,10 @@ function App() {
             )}
             {notes.map((note) => (
               <div key={note.noteId} style={styles.historyItem}>
+                <div style={styles.historyMode}>
+                  {MODES.find((m) => m.id === note.mode)?.icon || "📋"}{" "}
+                  {MODES.find((m) => m.id === note.mode)?.label || "Assessment"}
+                </div>
                 <div style={styles.historyMeta}>
                   {new Date(note.timestamp).toLocaleString()} · {note.status}
                 </div>
@@ -580,10 +664,7 @@ const styles = {
     gap: "0.75rem",
     marginTop: "0.75rem",
   },
-  userLabel: {
-    fontSize: "0.82rem",
-    color: "#718096",
-  },
+  userLabel: { fontSize: "0.82rem", color: "#718096" },
   logoutButton: {
     background: "transparent",
     color: "#e53e3e",
@@ -644,6 +725,75 @@ const styles = {
     width: "100%",
     boxSizing: "border-box",
     background: "#fff",
+  },
+  modeBox: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "1rem",
+    marginBottom: "1rem",
+  },
+  modeTitle: {
+    fontSize: "1.2rem",
+    fontWeight: "600",
+    color: "#1a365d",
+    margin: 0,
+  },
+  modeSubtitle: {
+    color: "#718096",
+    fontSize: "0.88rem",
+    margin: 0,
+  },
+  modeList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.65rem",
+  },
+  modeCard: {
+    display: "flex",
+    alignItems: "center",
+    gap: "1rem",
+    background: "#f7fafc",
+    border: "1px solid #e2e8f0",
+    borderRadius: "10px",
+    padding: "0.9rem 1rem",
+    cursor: "pointer",
+    textAlign: "left",
+    width: "100%",
+  },
+  modeCardSelected: {
+    background: "#ebf8ff",
+    border: "1px solid #3182ce",
+  },
+  modeIcon: { fontSize: "1.5rem" },
+  modeText: { flex: 1 },
+  modeLabel: {
+    fontSize: "0.95rem",
+    fontWeight: "600",
+    color: "#2d3748",
+  },
+  modeDescription: {
+    fontSize: "0.8rem",
+    color: "#718096",
+    marginTop: "0.15rem",
+  },
+  modeCheck: {
+    color: "#3182ce",
+    fontWeight: "700",
+    fontSize: "1rem",
+  },
+  modeBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.4rem",
+    background: "#ebf8ff",
+    border: "1px solid #bee3f8",
+    borderRadius: "6px",
+    padding: "0.35rem 0.75rem",
+    fontSize: "0.82rem",
+    color: "#2b6cb0",
+    fontWeight: "500",
+    marginBottom: "0.5rem",
+    alignSelf: "center",
   },
   primaryButtonFull: {
     width: "100%",
@@ -862,6 +1012,12 @@ const styles = {
     padding: "0.75rem",
     marginBottom: "0.75rem",
     border: "1px solid #e2e8f0",
+  },
+  historyMode: {
+    fontWeight: "600",
+    color: "#2d3748",
+    fontSize: "0.88rem",
+    marginBottom: "0.15rem",
   },
   historyMeta: { fontSize: "0.75rem", color: "#a0aec0", marginBottom: "0.25rem" },
   historyTranscript: { fontSize: "0.85rem", color: "#4a5568", margin: 0 },
