@@ -3,7 +3,7 @@ import axios from "axios";
 
 const API = import.meta.env.VITE_API_URL;
 const NURSE_ID = "nurse-001";
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 
 function App() {
   const [appState, setAppState] = useState("idle");
@@ -13,6 +13,13 @@ function App() {
   const [notes, setNotes] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  const [patient, setPatient] = useState({
+    name: "",
+    dob: "",
+    reasonForVisit: "",
+    medications: "",
+    allergies: "",
+  });
 
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
@@ -30,6 +37,7 @@ function App() {
       setSoapNote(null);
       setError("");
       setShowHistory(false);
+      setPatient({ name: "", dob: "", reasonForVisit: "", medications: "", allergies: "" });
     }, INACTIVITY_TIMEOUT_MS);
   }, []);
 
@@ -109,6 +117,7 @@ function App() {
       const generateRes = await axios.post(`${API}/generate`, {
         transcript: transcriptText,
         nurseId: NURSE_ID,
+        patient,
       });
       setSoapNote(generateRes.data);
       setAppState("done");
@@ -135,11 +144,19 @@ function App() {
     setError("");
     setShowHistory(false);
     setTimedOut(false);
+    setPatient({ name: "", dob: "", reasonForVisit: "", medications: "", allergies: "" });
     resetInactivityTimer();
   };
 
+  const handlePatientChange = (e) => {
+    setPatient({ ...patient, [e.target.name]: e.target.value });
+  };
+
+  const intakeComplete = patient.name.trim() && patient.dob.trim() && patient.reasonForVisit.trim();
+
   const statusMessage = {
     idle: "",
+    intake: "",
     consent: "",
     recording: "Recording in progress — speak naturally.",
     processing: "Processing audio...",
@@ -166,14 +183,14 @@ function App() {
           </div>
         )}
 
-        {/* SCREEN 1: Idle — start new assessment */}
+        {/* SCREEN 1: Idle */}
         {appState === "idle" && (
           <div style={styles.centeredSection}>
             <p style={styles.instructions}>
-              Begin a new patient assessment. You will be asked to confirm
-              patient consent before recording starts.
+              Begin a new patient assessment. You will be asked to enter
+              patient information before recording starts.
             </p>
-            <button style={styles.primaryButton} onClick={() => setAppState("consent")}>
+            <button style={styles.primaryButton} onClick={() => setAppState("intake")}>
               New Assessment
             </button>
             <button style={styles.ghostButton} onClick={loadHistory}>
@@ -182,11 +199,91 @@ function App() {
           </div>
         )}
 
-        {/* SCREEN 2: Consent — shown to nurse and patient together */}
+        {/* SCREEN 2: Patient Intake */}
+        {appState === "intake" && (
+          <div style={styles.intakeBox}>
+            <h2 style={styles.intakeTitle}>Patient Information</h2>
+            <p style={styles.intakeSubtitle}>
+              Enter patient details before the assessment begins.
+            </p>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Patient Name <span style={styles.required}>*</span></label>
+              <input
+                style={styles.input}
+                name="name"
+                value={patient.name}
+                onChange={handlePatientChange}
+                placeholder="First Last"
+              />
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Date of Birth <span style={styles.required}>*</span></label>
+              <input
+                style={styles.input}
+                name="dob"
+                type="date"
+                value={patient.dob}
+                onChange={handlePatientChange}
+              />
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Reason for Visit <span style={styles.required}>*</span></label>
+              <input
+                style={styles.input}
+                name="reasonForVisit"
+                value={patient.reasonForVisit}
+                onChange={handlePatientChange}
+                placeholder="e.g. Follow-up, chest pain, wound care"
+              />
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Current Medications <span style={styles.optional}>(optional)</span></label>
+              <textarea
+                style={styles.textarea}
+                name="medications"
+                value={patient.medications}
+                onChange={handlePatientChange}
+                placeholder="e.g. Metformin 500mg, Lisinopril 10mg"
+                rows={3}
+              />
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Allergies <span style={styles.optional}>(optional)</span></label>
+              <input
+                style={styles.input}
+                name="allergies"
+                value={patient.allergies}
+                onChange={handlePatientChange}
+                placeholder="e.g. Penicillin, Sulfa, NKDA"
+              />
+            </div>
+
+            <button
+              style={intakeComplete ? styles.primaryButtonFull : styles.primaryButtonFullDisabled}
+              onClick={() => intakeComplete && setAppState("consent")}
+              disabled={!intakeComplete}
+            >
+              Continue to Consent
+            </button>
+            <button style={styles.ghostButton} onClick={reset}>
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {/* SCREEN 3: Consent */}
         {appState === "consent" && (
           <div style={styles.consentBox}>
             <div style={styles.consentIcon}>🔒</div>
             <h2 style={styles.consentTitle}>Recording Consent</h2>
+            <div style={styles.patientBadge}>
+              👤 {patient.name} · DOB {patient.dob}
+            </div>
             <p style={styles.consentBody}>
               For accurate charting, this evaluation will be recorded and
               automatically transcribed into a clinical note.
@@ -210,12 +307,15 @@ function App() {
           </div>
         )}
 
-        {/* SCREEN 3: Recording */}
+        {/* SCREEN 4: Recording */}
         {appState === "recording" && (
           <div style={styles.centeredSection}>
             <div style={styles.recordingIndicator}>
               <div style={styles.recordingDot} />
               <span style={styles.recordingLabel}>Recording</span>
+            </div>
+            <div style={styles.patientBadge}>
+              👤 {patient.name} · {patient.reasonForVisit}
             </div>
             <p style={styles.instructions}>
               Speak naturally with your patient. Tap Stop when the
@@ -227,7 +327,7 @@ function App() {
           </div>
         )}
 
-        {/* Status messages for processing states */}
+        {/* Status messages */}
         {statusMessage[appState] && appState !== "recording" && (
           <div style={styles.status}>{statusMessage[appState]}</div>
         )}
@@ -260,6 +360,13 @@ function App() {
         {/* SOAP Note */}
         {soapNote && (
           <div style={styles.section}>
+            <div style={styles.noteHeader}>
+              <div style={styles.notePatient}>👤 {soapNote.patient?.name}</div>
+              <div style={styles.noteMeta}>DOB: {soapNote.patient?.dob} · {soapNote.patient?.reasonForVisit}</div>
+              {soapNote.patient?.allergies && (
+                <div style={styles.noteAllergies}>⚠ Allergies: {soapNote.patient.allergies}</div>
+              )}
+            </div>
             <h3 style={styles.sectionTitle}>SOAP Note — Draft</h3>
             <div style={styles.soapBox}>
               <pre style={styles.soapText}>{soapNote.soapNote}</pre>
@@ -294,8 +401,12 @@ function App() {
             )}
             {notes.map((note) => (
               <div key={note.noteId} style={styles.historyItem}>
+                <div style={styles.historyPatient}>
+                  👤 {note.patient?.name || "Unknown patient"}
+                </div>
                 <div style={styles.historyMeta}>
                   {new Date(note.timestamp).toLocaleString()} · {note.status}
+                  {note.patient?.reasonForVisit && ` · ${note.patient.reasonForVisit}`}
                 </div>
                 <p style={styles.historyTranscript}>
                   {note.transcript?.slice(0, 120)}...
@@ -353,39 +464,134 @@ const styles = {
     lineHeight: "1.6",
     maxWidth: "400px",
   },
+  intakeBox: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "1rem",
+    marginBottom: "1rem",
+  },
+  intakeTitle: {
+    fontSize: "1.2rem",
+    fontWeight: "600",
+    color: "#1a365d",
+    margin: 0,
+  },
+  intakeSubtitle: {
+    color: "#718096",
+    fontSize: "0.88rem",
+    margin: 0,
+  },
+  fieldGroup: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.35rem",
+  },
+  label: {
+    fontSize: "0.88rem",
+    fontWeight: "600",
+    color: "#2d3748",
+  },
+  required: {
+    color: "#e53e3e",
+    marginLeft: "2px",
+  },
+  optional: {
+    color: "#a0aec0",
+    fontWeight: "400",
+    fontSize: "0.8rem",
+    marginLeft: "4px",
+  },
+  input: {
+    border: "1px solid #e2e8f0",
+    borderRadius: "8px",
+    padding: "0.65rem 0.85rem",
+    fontSize: "0.95rem",
+    color: "#2d3748",
+    outline: "none",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+  textarea: {
+    border: "1px solid #e2e8f0",
+    borderRadius: "8px",
+    padding: "0.65rem 0.85rem",
+    fontSize: "0.95rem",
+    color: "#2d3748",
+    outline: "none",
+    width: "100%",
+    boxSizing: "border-box",
+    resize: "vertical",
+    fontFamily: "inherit",
+  },
+  primaryButtonFull: {
+    width: "100%",
+    background: "#3182ce",
+    color: "#fff",
+    border: "none",
+    borderRadius: "8px",
+    padding: "0.85rem",
+    fontSize: "0.95rem",
+    fontWeight: "600",
+    cursor: "pointer",
+  },
+  primaryButtonFullDisabled: {
+    width: "100%",
+    background: "#bee3f8",
+    color: "#fff",
+    border: "none",
+    borderRadius: "8px",
+    padding: "0.85rem",
+    fontSize: "0.95rem",
+    fontWeight: "600",
+    cursor: "not-allowed",
+  },
+  patientBadge: {
+    background: "#ebf8ff",
+    border: "1px solid #bee3f8",
+    borderRadius: "8px",
+    padding: "0.5rem 0.85rem",
+    fontSize: "0.88rem",
+    color: "#2b6cb0",
+    fontWeight: "500",
+    textAlign: "center",
+    marginBottom: "0.5rem",
+  },
   consentBox: {
     background: "#f7fafc",
     border: "1px solid #e2e8f0",
     borderRadius: "12px",
     padding: "1.5rem",
     marginBottom: "1rem",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.75rem",
   },
-  consentIcon: { fontSize: "2rem", textAlign: "center", marginBottom: "0.5rem" },
+  consentIcon: { fontSize: "2rem", textAlign: "center" },
   consentTitle: {
     fontSize: "1.2rem",
     fontWeight: "600",
     color: "#1a365d",
     textAlign: "center",
-    margin: "0 0 0.75rem",
+    margin: 0,
   },
   consentBody: {
     color: "#4a5568",
     fontSize: "0.95rem",
     lineHeight: "1.6",
-    marginBottom: "1rem",
+    margin: 0,
   },
   consentList: {
     color: "#4a5568",
     fontSize: "0.88rem",
     lineHeight: "2",
     paddingLeft: "1.25rem",
-    marginBottom: "1rem",
+    margin: 0,
   },
   consentPrompt: {
     color: "#718096",
     fontSize: "0.85rem",
     textAlign: "center",
-    marginBottom: "1rem",
+    margin: 0,
   },
   consentButton: {
     width: "100%",
@@ -397,7 +603,6 @@ const styles = {
     fontSize: "0.95rem",
     fontWeight: "600",
     cursor: "pointer",
-    marginBottom: "0.5rem",
   },
   recordingIndicator: {
     display: "flex",
@@ -443,6 +648,7 @@ const styles = {
     padding: "0.6rem 1.25rem",
     fontSize: "0.9rem",
     cursor: "pointer",
+    alignSelf: "center",
   },
   status: {
     textAlign: "center",
@@ -482,6 +688,30 @@ const styles = {
     fontWeight: "600",
     color: "#2d3748",
     marginBottom: "0.75rem",
+  },
+  noteHeader: {
+    background: "#f7fafc",
+    border: "1px solid #e2e8f0",
+    borderRadius: "8px",
+    padding: "0.75rem 1rem",
+    marginBottom: "1rem",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.25rem",
+  },
+  notePatient: {
+    fontWeight: "600",
+    color: "#2d3748",
+    fontSize: "0.95rem",
+  },
+  noteMeta: {
+    color: "#718096",
+    fontSize: "0.82rem",
+  },
+  noteAllergies: {
+    color: "#c53030",
+    fontSize: "0.82rem",
+    fontWeight: "500",
   },
   transcriptBox: {
     background: "#f7fafc",
@@ -545,6 +775,12 @@ const styles = {
     padding: "0.75rem",
     marginBottom: "0.75rem",
     border: "1px solid #e2e8f0",
+  },
+  historyPatient: {
+    fontWeight: "600",
+    color: "#2d3748",
+    fontSize: "0.88rem",
+    marginBottom: "0.15rem",
   },
   historyMeta: { fontSize: "0.75rem", color: "#a0aec0", marginBottom: "0.25rem" },
   historyTranscript: { fontSize: "0.85rem", color: "#4a5568", margin: 0 },
