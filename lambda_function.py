@@ -24,9 +24,6 @@ def respond(status, body):
     return {'statusCode': status, 'headers': CORS, 'body': json.dumps(body)}
 
 def get_org_id(nurse_id):
-    # Extract org from nurseId (email)
-    # Format: nurse@mercy-general.com → mercy-general
-    # Fallback: dev-org for test accounts
     if nurse_id and '@' in nurse_id:
         domain = nurse_id.split('@')[1]
         org = domain.split('.')[0]
@@ -150,6 +147,25 @@ Ignore greetings, small talk, and non-clinical exchanges.
 Conversation:
 {transcript}"""
 
+def parse_transcript(data):
+    items = data['results']['items']
+    segments = data['results'].get('speaker_labels', {}).get('segments', [])
+    labeled_lines = []
+    for seg in segments:
+        speaker = seg['speaker_label']
+        start = float(seg['start_time'])
+        end = float(seg['end_time'])
+        words = [
+            i['alternatives'][0]['content']
+            for i in items
+            if i.get('type') == 'pronunciation'
+            and start <= float(i.get('start_time', 0)) <= end
+        ]
+        if words:
+            label = 'Nurse' if speaker == 'spk_0' else 'Patient'
+            labeled_lines.append(f"{label}: {' '.join(words)}")
+    return '\n'.join(labeled_lines)
+
 def handler(event, context):
     path = event.get('path')
     http_method = event.get('httpMethod')
@@ -172,6 +188,7 @@ def handler(event, context):
         )
         return respond(200, {'uploadUrl': url, 'audioKey': audio_key})
 
+    # START transcription job and return immediately
     if path == '/transcribe' and http_method == 'POST':
         audio_key = body.get('audioKey')
         nurse_id = body.get('nurseId', 'unknown')
@@ -189,55 +206,55 @@ def handler(event, context):
                 'MaxSpeakerLabels': 2
             }
         )
+        # Return immediately with jobName — frontend will poll /status
+        return respond(200, {
+            'jobName': job_name,
+            'nurseId': nurse_id,
+            'audioKey': audio_key,
+            'status': 'in_progress'
+        })
 
-        for _ in range(55):
-            result = transcribe.get_transcription_job(TranscriptionJobName=job_name)
-            status = result['TranscriptionJob']['TranscriptionJobStatus']
+    # POLL transcription job status
+    if path == '/status' and http_method == 'GET':
+        job_name = (event.get('queryStringParameters') or {}).get('jobName')
+        if not job_name:
+            return respond(400, {'error': 'jobName is required'})
 
-            if status == 'COMPLETED':
-                transcript_url = result['TranscriptionJob']['Transcript']['TranscriptFileUri']
-                with urllib.request.urlopen(transcript_url) as r:
-                    data = json.loads(r.read().decode())
+        result = transcribe.get_transcription_job(TranscriptionJobName=job_name)
+        status = result['TranscriptionJob']['TranscriptionJobStatus']
 
-                items = data['results']['items']
-                segments = data['results'].get('speaker_labels', {}).get('segments', [])
+        if status == 'COMPLETED':
+            transcript_url = result['TranscriptionJob']['Transcript']['TranscriptFileUri']
+            with urllib.request.urlopen(transcript_url) as r:
+                data = json.loads(r.read().decode())
+            transcript_text = parse_transcript(data)
 
-                labeled_lines = []
-                for seg in segments:
-                    speaker = seg['speaker_label']
-                    start = float(seg['start_time'])
-                    end = float(seg['end_time'])
-                    words = [
-                        i['alternatives'][0]['content']
-                        for i in items
-                        if i.get('type') == 'pronunciation'
-                        and start <= float(i.get('start_time', 0)) <= end
-                    ]
-                    if words:
-                        label = 'Nurse' if speaker == 'spk_0' else 'Patient'
-                        labeled_lines.append(f"{label}: {' '.join(words)}")
+            try:
+                transcribe.delete_transcription_job(TranscriptionJobName=job_name)
+            except:
+                pass
 
-                transcript_text = '\n'.join(labeled_lines)
-
-                try:
-                    transcribe.delete_transcription_job(TranscriptionJobName=job_name)
-                except:
-                    pass
-
+            if not transcript_text.strip():
                 return respond(200, {
-                    'transcript': transcript_text,
-                    'nurseId': nurse_id,
-                    'audioKey': audio_key,
-                    'status': 'completed'
+                    'status': 'completed',
+                    'transcript': '',
+                    'empty': True
                 })
 
-            elif status == 'FAILED':
-                reason = result['TranscriptionJob'].get('FailureReason', 'Unknown')
-                return respond(500, {'error': f'Transcription failed: {reason}'})
+            return respond(200, {
+                'status': 'completed',
+                'transcript': transcript_text
+            })
 
-            time.sleep(1)
+        elif status == 'FAILED':
+            reason = result['TranscriptionJob'].get('FailureReason', 'Unknown')
+            return respond(200, {
+                'status': 'failed',
+                'error': f'Transcription failed: {reason}'
+            })
 
-        return respond(202, {'message': 'Still processing', 'jobName': job_name, 'status': 'in_progress'})
+        else:
+            return respond(200, {'status': 'in_progress'})
 
     if path == '/generate' and http_method == 'POST':
         transcript = body.get('transcript')
