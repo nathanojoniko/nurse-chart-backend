@@ -23,18 +23,17 @@ CORS = {
 def respond(status, body):
     return {'statusCode': status, 'headers': CORS, 'body': json.dumps(body)}
 
+def get_org_id(nurse_id):
+    # Extract org from nurseId (email)
+    # Format: nurse@mercy-general.com → mercy-general
+    # Fallback: dev-org for test accounts
+    if nurse_id and '@' in nurse_id:
+        domain = nurse_id.split('@')[1]
+        org = domain.split('.')[0]
+        return org
+    return 'dev-org'
+
 def build_prompt(transcript, mode):
-    base = f"""You are a clinical documentation assistant for nurses.
-The following is a recorded conversation between a nurse and patient.
-Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information.
-Use standard nursing language and frameworks.
-If information for a section is not present, write 'Not documented.'
-Ignore greetings, small talk, and non-clinical exchanges.
-
-Conversation:
-{transcript}"""
-
     if mode == 'rounding':
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation between a nurse and patient during a rounding assessment.
@@ -262,10 +261,12 @@ def handler(event, context):
         response_body = json.loads(response['body'].read())
         note_text = response_body['output']['message']['content'][0]['text']
 
+        org_id = get_org_id(nurse_id)
         table = dynamodb.Table(NOTES_TABLE)
         item = {
-            'nurseId': nurse_id,
+            'orgId': org_id,
             'noteId': str(uuid.uuid4()),
+            'nurseId': nurse_id,
             'timestamp': datetime.utcnow().isoformat(),
             'transcript': transcript,
             'soapNote': note_text,
@@ -280,6 +281,7 @@ def handler(event, context):
         nurse_id = (event.get('queryStringParameters') or {}).get('nurseId', 'unknown')
         table = dynamodb.Table(NOTES_TABLE)
         response = table.query(
+            IndexName='nurseId-noteId-index',
             KeyConditionExpression=boto3.dynamodb.conditions.Key('nurseId').eq(nurse_id)
         )
         return respond(200, {'notes': response.get('Items', []), 'count': response.get('Count', 0)})
