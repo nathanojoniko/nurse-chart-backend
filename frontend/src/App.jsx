@@ -337,6 +337,15 @@ function LoginScreen({ onLogin }) {
     setError("");
     if (newPassword !== confirmPassword) { setError("Passwords do not match."); return; }
     if (newPassword.length < 8) { setError("Password must be at least 8 characters."); return; }
+    if (newPassword === password) { setError("New password must be different from your temporary password."); return; }
+    const hasUpper = /[A-Z]/.test(newPassword);
+    const hasLower = /[a-z]/.test(newPassword);
+    const hasNumber = /[0-9]/.test(newPassword);
+    const hasSymbol = /[^A-Za-z0-9]/.test(newPassword);
+    if (!hasUpper || !hasLower || !hasNumber || !hasSymbol) {
+      setError("Password must include uppercase, lowercase, a number, and a symbol.");
+      return;
+    }
     setLoading(true);
     try {
       const result = await cognitoSetNewPassword(username, newPassword, session);
@@ -390,6 +399,12 @@ function LoginScreen({ onLogin }) {
               <PrimaryBtn onClick={handleLoginRaw} disabled={loading || !username || !password} fullWidth>
                 {loading ? "Signing in…" : "Sign In →"}
               </PrimaryBtn>
+              <p style={{ textAlign: "center", fontSize: 13, color: C.textMuted, margin: 0 }}>
+                New clinic?{" "}
+                <a href="/signup" style={{ color: C.teal, textDecoration: "none", fontWeight: 600 }}>
+                  Start free trial →
+                </a>
+              </p>
             </div>
           )}
 
@@ -397,7 +412,7 @@ function LoginScreen({ onLogin }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
               <div>
                 <h2 style={{ fontSize: 18, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>Set new password</h2>
-                <p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>Choose a password to continue</p>
+                <p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>Choose a secure password to continue</p>
               </div>
               <FieldGroup label="New Password">
                 <input style={inputStyle} type="password" value={newPassword}
@@ -408,6 +423,9 @@ function LoginScreen({ onLogin }) {
                   onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Repeat password"
                   onKeyDown={(e) => e.key === "Enter" && handleSetNewPassword()} />
               </FieldGroup>
+              <div style={{ background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 8, padding: "10px 14px", fontSize: 12, color: C.textMuted }}>
+                Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.
+              </div>
               {error && (
                 <div style={{ background: C.redLight, border: `1px solid ${C.redBorder}`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: C.red }}>
                   {error}
@@ -860,15 +878,12 @@ function App() {
                       🎙
                     </div>
                   </div>
-
                   <div style={{ marginBottom: 8 }}><Badge color="red">● Recording</Badge></div>
-
                   {currentMode && (
                     <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 12 }}>
                       {currentMode.icon} {currentMode.label}
                     </div>
                   )}
-
                   <div style={{
                     fontSize: 32, fontWeight: 700, color: C.text,
                     fontVariantNumeric: "tabular-nums", letterSpacing: "0.05em", marginBottom: 8,
@@ -876,13 +891,11 @@ function App() {
                     {String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:
                     {String(recordingSeconds % 60).padStart(2, "0")}
                   </div>
-
                   {recordingSeconds < MIN_RECORDING_SECONDS && (
                     <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 16 }}>
                       Minimum {MIN_RECORDING_SECONDS} seconds recommended
                     </div>
                   )}
-
                   {recordingSeconds >= MIN_RECORDING_SECONDS && recordingSeconds < 60 && (
                     <div style={{
                       background: C.tealLight, border: `1px solid ${C.tealBorder}`,
@@ -892,11 +905,9 @@ function App() {
                       ✓ Good length — keep going for best results
                     </div>
                   )}
-
                   <p style={{ fontSize: 14, color: C.textMid, lineHeight: 1.6, margin: "0 0 28px", maxWidth: 320, marginLeft: "auto", marginRight: "auto" }}>
                     Speak naturally with your patient. Tap Stop when the assessment is complete.
                   </p>
-
                   <button onClick={stopRecording} style={{
                     background: C.red, color: C.white, border: "none", borderRadius: 50,
                     padding: "16px 40px", fontSize: 16, fontWeight: 700, cursor: "pointer",
