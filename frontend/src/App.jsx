@@ -360,6 +360,7 @@ function LoginScreen({ onLogin }) {
   return (
     <div style={{
       minHeight: "100vh",
+      height: "100%",
       background: `linear-gradient(160deg, ${C.navy} 0%, ${C.navyMid} 50%, ${C.navyLight} 100%)`,
       display: "flex", alignItems: "center", justifyContent: "center",
       padding: "2rem 1rem", fontFamily: font.body,
