@@ -25,7 +25,6 @@ def respond(status, body):
     return {'statusCode': status, 'headers': CORS, 'body': json.dumps(body)}
 
 def decode_jwt_claims(token):
-    """Decode JWT payload without verifying signature (Cognito already verified it via API Gateway)."""
     try:
         parts = token.split('.')
         if len(parts) != 3:
@@ -38,7 +37,6 @@ def decode_jwt_claims(token):
         return {}
 
 def get_identity(event):
-    """Extract orgId, nurseId, and isAdmin from the Authorization token."""
     auth_header = event.get('headers', {}).get('Authorization', '')
     if not auth_header:
         return None, None, False
@@ -47,14 +45,12 @@ def get_identity(event):
     groups = claims.get('cognito:groups', [])
     nurse_id = claims.get('email') or claims.get('username') or claims.get('sub', 'unknown')
 
-    # Find org group — the one starting with org_
     org_id = None
     for group in groups:
         if group.startswith('org_'):
             org_id = group.replace('org_', '')
             break
 
-    # Fall back to email domain parsing for legacy/test accounts without groups
     if not org_id and nurse_id and '@' in nurse_id:
         domain = nurse_id.split('@')[1]
         org_id = domain.split('.')[0]
@@ -63,8 +59,14 @@ def get_identity(event):
         org_id = 'dev-org'
 
     is_admin = 'role_admin' in groups
-
     return org_id, nurse_id, is_admin
+
+ANTI_HALLUCINATION = """
+CRITICAL: Only document information explicitly stated in the conversation.
+Do not infer, assume, or fabricate any clinical details.
+If a section has no information from the conversation, write exactly: 'Not documented.'
+Never fill in plausible-sounding details that were not explicitly mentioned.
+"""
 
 def build_prompt(transcript, mode):
     if mode == 'rounding':
@@ -72,7 +74,7 @@ def build_prompt(transcript, mode):
 The following is a recorded conversation between a nurse and patient during a rounding assessment.
 Speakers are labeled as Nurse and Patient.
 Extract only the clinically relevant information and convert it into a structured head-to-toe nursing SOAP note.
-
+{ANTI_HALLUCINATION}
 Use these four clearly labeled sections:
 
 SUBJECTIVE:
@@ -107,7 +109,7 @@ Conversation:
 The following is a recorded conversation during a medication administration encounter.
 Speakers are labeled as Nurse and Patient.
 Extract only the clinically relevant information and convert it into a structured medication administration note.
-
+{ANTI_HALLUCINATION}
 Use these clearly labeled sections:
 
 MEDICATION ADMINISTERED:
@@ -137,7 +139,7 @@ Conversation:
 The following is a recorded conversation during a clinical procedure or lab draw.
 Speakers are labeled as Nurse and Patient.
 Extract only the clinically relevant information and convert it into a structured procedure note.
-
+{ANTI_HALLUCINATION}
 Use these clearly labeled sections:
 
 PROCEDURE:
@@ -176,6 +178,7 @@ Conversation:
 The following is a recorded conversation between a nurse and patient.
 Speakers are labeled as Nurse and Patient.
 Extract only the clinically relevant information and convert it into a structured nursing SOAP note.
+{ANTI_HALLUCINATION}
 Use four clearly labeled sections: Subjective, Objective, Assessment, and Plan.
 Use standard nursing language. If information for a section is not present, write 'Not documented.'
 Ignore greetings, small talk, and non-clinical exchanges.
@@ -214,7 +217,6 @@ def handler(event, context):
     except json.JSONDecodeError:
         return respond(400, {'error': 'Invalid JSON'})
 
-    # Extract identity from JWT on every request
     org_id, nurse_id, is_admin = get_identity(event)
     if not org_id or not nurse_id:
         return respond(401, {'error': 'Unauthorized'})
@@ -244,10 +246,7 @@ def handler(event, context):
                 'MaxSpeakerLabels': 2
             }
         )
-        return respond(200, {
-            'jobName': job_name,
-            'status': 'in_progress'
-        })
+        return respond(200, {'jobName': job_name, 'status': 'in_progress'})
 
     if path == '/status' and http_method == 'GET':
         job_name = (event.get('queryStringParameters') or {}).get('jobName')
@@ -324,7 +323,6 @@ def handler(event, context):
         )
         return respond(200, {'notes': response.get('Items', []), 'count': response.get('Count', 0)})
 
-    # Admin only routes
     if path == '/admin/nurses' and http_method == 'GET':
         if not is_admin:
             return respond(403, {'error': 'Forbidden'})
@@ -361,7 +359,6 @@ def handler(event, context):
         cognito = boto3.client('cognito-idp', region_name='us-east-1')
         USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
 
-        # Create user
         new_user = cognito.admin_create_user(
             UserPoolId=USER_POOL_ID,
             Username=email,
@@ -369,7 +366,6 @@ def handler(event, context):
             DesiredDeliveryMediums=['EMAIL']
         )
 
-        # Add to org group
         cognito.admin_add_user_to_group(
             UserPoolId=USER_POOL_ID,
             Username=email,

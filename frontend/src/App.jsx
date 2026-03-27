@@ -5,6 +5,7 @@ const API = import.meta.env.VITE_API_URL;
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const COGNITO_DOMAIN = `https://cognito-idp.us-east-1.amazonaws.com`;
 const CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID;
+const MIN_RECORDING_SECONDS = 30;
 
 const MODES = [
   { id: "rounding", label: "Rounding", icon: "🩺", description: "Head-to-toe nursing assessment" },
@@ -78,9 +79,7 @@ const C = {
   shadow:      "0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06)",
 };
 
-const font = {
-  body: "'DM Sans', 'Segoe UI', system-ui, sans-serif",
-};
+const font = { body: "'DM Sans', 'Segoe UI', system-ui, sans-serif" };
 
 function Card({ children, style }) {
   return (
@@ -160,7 +159,6 @@ const inputStyle = {
   transition: "border-color 0.15s ease",
 };
 
-// ── Admin Screen ─────────────────────────────────────────────────────────────
 function AdminScreen({ idToken, orgId }) {
   const [nurses, setNurses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -168,7 +166,6 @@ function AdminScreen({ idToken, orgId }) {
   const [inviting, setInviting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
   const authHeaders = () => ({ Authorization: idToken });
 
   const loadNurses = async () => {
@@ -220,16 +217,11 @@ function AdminScreen({ idToken, orgId }) {
         <h2 style={{ fontSize: 22, fontWeight: 700, color: C.text, margin: "0 0 6px", letterSpacing: "-0.4px" }}>
           Admin — {orgId}
         </h2>
-        <p style={{ fontSize: 14, color: C.textMuted, margin: 0 }}>
-          Manage nurses in your organization.
-        </p>
+        <p style={{ fontSize: 14, color: C.textMuted, margin: 0 }}>Manage nurses in your organization.</p>
       </div>
 
-      {/* Invite */}
       <Card style={{ padding: 24, marginBottom: 20 }}>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: C.text, margin: "0 0 16px" }}>
-          Invite a nurse
-        </h3>
+        <h3 style={{ fontSize: 15, fontWeight: 700, color: C.text, margin: "0 0 16px" }}>Invite a nurse</h3>
         <div style={{ display: "flex", gap: 10 }}>
           <input
             style={{ ...inputStyle, flex: 1 }}
@@ -254,37 +246,24 @@ function AdminScreen({ idToken, orgId }) {
         )}
       </Card>
 
-      {/* Nurse list */}
       <Card style={{ padding: 24 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, color: C.text, margin: 0 }}>
-            Nurses ({nurses.length})
-          </h3>
-          <GhostBtn onClick={loadNurses} style={{ padding: "6px 12px", fontSize: 12 }}>
-            Refresh
-          </GhostBtn>
+          <h3 style={{ fontSize: 15, fontWeight: 700, color: C.text, margin: 0 }}>Nurses ({nurses.length})</h3>
+          <GhostBtn onClick={loadNurses} style={{ padding: "6px 12px", fontSize: 12 }}>Refresh</GhostBtn>
         </div>
-
         {loading ? (
-          <p style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 0" }}>
-            Loading…
-          </p>
+          <p style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 0" }}>Loading…</p>
         ) : nurses.length === 0 ? (
-          <p style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 0" }}>
-            No nurses yet. Invite one above.
-          </p>
+          <p style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 0" }}>No nurses yet. Invite one above.</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {nurses.map((nurse) => (
               <div key={nurse.username} style={{
                 display: "flex", alignItems: "center", justifyContent: "space-between",
-                background: C.offWhite, border: `1px solid ${C.border}`,
-                borderRadius: 10, padding: "12px 16px",
+                background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 16px",
               }}>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>
-                    {nurse.email}
-                  </div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{nurse.email}</div>
                   <div style={{ fontSize: 12, color: C.textLight, marginTop: 2 }}>
                     Joined {new Date(nurse.created).toLocaleDateString()}
                   </div>
@@ -294,15 +273,11 @@ function AdminScreen({ idToken, orgId }) {
                     {nurse.status === "FORCE_CHANGE_PASSWORD" ? "Invited" : nurse.enabled ? "Active" : "Inactive"}
                   </Badge>
                   {nurse.enabled && (
-                    <button
-                      onClick={() => handleDeactivate(nurse.email)}
-                      style={{
-                        background: "transparent", color: C.red,
-                        border: `1px solid ${C.redBorder}`, borderRadius: 7,
-                        padding: "4px 10px", fontSize: 12, cursor: "pointer",
-                        fontFamily: font.body,
-                      }}
-                    >
+                    <button onClick={() => handleDeactivate(nurse.email)} style={{
+                      background: "transparent", color: C.red,
+                      border: `1px solid ${C.redBorder}`, borderRadius: 7,
+                      padding: "4px 10px", fontSize: 12, cursor: "pointer", fontFamily: font.body,
+                    }}>
                       Deactivate
                     </button>
                   )}
@@ -316,7 +291,6 @@ function AdminScreen({ idToken, orgId }) {
   );
 }
 
-// ── Login Screen ─────────────────────────────────────────────────────────────
 function LoginScreen({ onLogin }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -388,12 +362,8 @@ function LoginScreen({ onLogin }) {
             width: 56, height: 56, background: C.teal, borderRadius: 16,
             fontSize: 26, marginBottom: 16, boxShadow: `0 0 0 8px rgba(14,165,233,0.15)`,
           }}>🩺</div>
-          <h1 style={{ fontSize: 28, fontWeight: 700, color: C.white, margin: 0, letterSpacing: "-0.5px" }}>
-            ChartBuddy
-          </h1>
-          <p style={{ color: "rgba(255,255,255,0.5)", marginTop: 6, fontSize: 14 }}>
-            Clinical documentation for nurses
-          </p>
+          <h1 style={{ fontSize: 28, fontWeight: 700, color: C.white, margin: 0, letterSpacing: "-0.5px" }}>ChartBuddy</h1>
+          <p style={{ color: "rgba(255,255,255,0.5)", marginTop: 6, fontSize: 14 }}>Clinical documentation for nurses</p>
         </div>
 
         <Card style={{ padding: 32 }}>
@@ -458,7 +428,6 @@ function LoginScreen({ onLogin }) {
   );
 }
 
-// ── Main App ─────────────────────────────────────────────────────────────────
 function App() {
   const [idToken, setIdToken] = useState(() => {
     const t = sessionStorage.getItem("cb_id_token");
@@ -478,10 +447,12 @@ function App() {
   const [notes, setNotes] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
 
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const inactivityTimerRef = useRef(null);
+  const recordingTimerRef = useRef(null);
 
   const handleLogin = (token, username) => {
     sessionStorage.setItem("cb_id_token", token);
@@ -503,7 +474,10 @@ function App() {
   const resetInactivityTimer = useCallback(() => {
     clearTimeout(inactivityTimerRef.current);
     inactivityTimerRef.current = setTimeout(() => {
-      if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+      if (mediaRecorderRef.current?.state === "recording") {
+        clearInterval(recordingTimerRef.current);
+        mediaRecorderRef.current.stop();
+      }
       setTimedOut(true);
       setAppState("idle");
       setTranscript("");
@@ -511,6 +485,7 @@ function App() {
       setError("");
       setShowHistory(false);
       setSelectedMode(null);
+      setRecordingSeconds(0);
     }, INACTIVITY_TIMEOUT_MS);
   }, []);
 
@@ -531,6 +506,7 @@ function App() {
     setError("");
     setSoapNote(null);
     setTranscript("");
+    setRecordingSeconds(0);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
@@ -539,11 +515,17 @@ function App() {
       mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
+        clearInterval(recordingTimerRef.current);
         const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         await uploadAndProcess(blob);
       };
       mediaRecorder.start();
       setAppState("recording");
+
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+
     } catch (err) {
       setError("Microphone access denied. Please allow microphone access and try again.");
       setAppState("mode");
@@ -552,6 +534,7 @@ function App() {
 
   const stopRecording = () => {
     if (mediaRecorderRef.current) {
+      clearInterval(recordingTimerRef.current);
       mediaRecorderRef.current.stop();
       setAppState("processing");
     }
@@ -560,6 +543,11 @@ function App() {
   const uploadAndProcess = async (audioBlob) => {
     try {
       setAppState("uploading");
+
+      if (recordingSeconds < MIN_RECORDING_SECONDS) {
+        setError("⚠ Recording was under 30 seconds. The note may be incomplete or inaccurate — review carefully before submitting.");
+      }
+
       const presignRes = await axios.post(`${API}/presign`,
         { nurseId: nurseUsername, fileType: "audio/webm" },
         { headers: authHeaders() }
@@ -634,6 +622,8 @@ function App() {
     setShowHistory(false);
     setTimedOut(false);
     setSelectedMode(null);
+    setRecordingSeconds(0);
+    clearInterval(recordingTimerRef.current);
     resetInactivityTimer();
   };
 
@@ -646,13 +636,11 @@ function App() {
   };
 
   if (!idToken) return <LoginScreen onLogin={handleLogin} />;
-
   const isProcessing = ["uploading", "transcribing", "generating", "processing"].includes(appState);
 
   return (
     <div style={{ minHeight: "100vh", background: C.offWhite, fontFamily: font.body }}>
 
-      {/* Top nav */}
       <div style={{
         background: C.navy, padding: "0 24px", height: 56,
         display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -661,30 +649,21 @@ function App() {
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ fontSize: 20 }}>🩺</span>
-          <span style={{ fontSize: 16, fontWeight: 700, color: C.white, letterSpacing: "-0.3px" }}>
-            ChartBuddy
-          </span>
+          <span style={{ fontSize: 16, fontWeight: 700, color: C.white, letterSpacing: "-0.3px" }}>ChartBuddy</span>
         </div>
-
-        {/* Nav tabs — only show Admin if isAdmin */}
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           {["chart", ...(tokenInfo.isAdmin ? ["admin"] : [])].map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              style={{
-                background: activeTab === tab ? "rgba(255,255,255,0.12)" : "transparent",
-                color: activeTab === tab ? C.white : "rgba(255,255,255,0.5)",
-                border: "none", borderRadius: 7, padding: "5px 12px",
-                fontSize: 13, fontWeight: 500, cursor: "pointer",
-                fontFamily: font.body, textTransform: "capitalize",
-              }}
-            >
+            <button key={tab} onClick={() => setActiveTab(tab)} style={{
+              background: activeTab === tab ? "rgba(255,255,255,0.12)" : "transparent",
+              color: activeTab === tab ? C.white : "rgba(255,255,255,0.5)",
+              border: "none", borderRadius: 7, padding: "5px 12px",
+              fontSize: 13, fontWeight: 500, cursor: "pointer",
+              fontFamily: font.body, textTransform: "capitalize",
+            }}>
               {tab === "chart" ? "📋 Chart" : "⚙️ Admin"}
             </button>
           ))}
         </div>
-
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span style={{ fontSize: 12, color: "rgba(255,255,255,0.4)" }}>{nurseUsername}</span>
           <button onClick={handleLogout} style={{
@@ -699,12 +678,10 @@ function App() {
 
       <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 16px 48px" }}>
 
-        {/* Admin tab */}
         {activeTab === "admin" && tokenInfo.isAdmin && (
           <AdminScreen idToken={idToken} orgId={tokenInfo.orgId} />
         )}
 
-        {/* Chart tab */}
         {activeTab === "chart" && (
           <>
             {timedOut && (
@@ -726,7 +703,6 @@ function App() {
               </div>
             )}
 
-            {/* SCREEN: Idle */}
             {appState === "idle" && (
               <div>
                 <div style={{ marginBottom: 28 }}>
@@ -742,9 +718,7 @@ function App() {
                     <PrimaryBtn onClick={() => setAppState("consent")} fullWidth style={{ fontSize: 16, padding: "16px 28px" }}>
                       🎙 Start New Assessment
                     </PrimaryBtn>
-                    <GhostBtn onClick={loadHistory} style={{ width: "100%" }}>
-                      View Note History
-                    </GhostBtn>
+                    <GhostBtn onClick={loadHistory} style={{ width: "100%" }}>View Note History</GhostBtn>
                   </div>
                 </Card>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
@@ -758,7 +732,6 @@ function App() {
               </div>
             )}
 
-            {/* SCREEN: Consent */}
             {appState === "consent" && (
               <div>
                 <h2 style={{ fontSize: 20, fontWeight: 700, color: C.text, margin: "0 0 20px", letterSpacing: "-0.3px" }}>
@@ -771,8 +744,7 @@ function App() {
                   }}>
                     <div style={{
                       width: 44, height: 44, background: C.tealLight, borderRadius: 12,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 22, flexShrink: 0,
+                      display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0,
                     }}>🔒</div>
                     <div>
                       <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>This encounter will be recorded</div>
@@ -812,7 +784,6 @@ function App() {
               </div>
             )}
 
-            {/* SCREEN: Mode Selection */}
             {appState === "mode" && (
               <div>
                 <h2 style={{ fontSize: 20, fontWeight: 700, color: C.text, margin: "0 0 6px", letterSpacing: "-0.3px" }}>
@@ -872,7 +843,6 @@ function App() {
               </div>
             )}
 
-            {/* SCREEN: Recording */}
             {appState === "recording" && (
               <div style={{ textAlign: "center", paddingTop: 16 }}>
                 <Card style={{ padding: 40, marginBottom: 16 }}>
@@ -883,15 +853,46 @@ function App() {
                       🎙
                     </div>
                   </div>
+
                   <div style={{ marginBottom: 8 }}><Badge color="red">● Recording</Badge></div>
+
                   {currentMode && (
-                    <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 20 }}>
+                    <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 12 }}>
                       {currentMode.icon} {currentMode.label}
                     </div>
                   )}
+
+                  {/* Timer */}
+                  <div style={{
+                    fontSize: 32, fontWeight: 700, color: C.text,
+                    fontVariantNumeric: "tabular-nums", letterSpacing: "0.05em", marginBottom: 8,
+                  }}>
+                    {String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:
+                    {String(recordingSeconds % 60).padStart(2, "0")}
+                  </div>
+
+                  {/* Under 30s nudge */}
+                  {recordingSeconds < MIN_RECORDING_SECONDS && (
+                    <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 16 }}>
+                      Minimum {MIN_RECORDING_SECONDS} seconds recommended
+                    </div>
+                  )}
+
+                  {/* 30-60s encouragement */}
+                  {recordingSeconds >= MIN_RECORDING_SECONDS && recordingSeconds < 60 && (
+                    <div style={{
+                      background: C.tealLight, border: `1px solid ${C.tealBorder}`,
+                      borderRadius: 8, padding: "8px 12px", fontSize: 12,
+                      color: "#0369a1", marginBottom: 16,
+                    }}>
+                      ✓ Good length — keep going for best results
+                    </div>
+                  )}
+
                   <p style={{ fontSize: 14, color: C.textMid, lineHeight: 1.6, margin: "0 0 28px", maxWidth: 320, marginLeft: "auto", marginRight: "auto" }}>
                     Speak naturally with your patient. Tap Stop when the assessment is complete.
                   </p>
+
                   <button onClick={stopRecording} style={{
                     background: C.red, color: C.white, border: "none", borderRadius: 50,
                     padding: "16px 40px", fontSize: 16, fontWeight: 700, cursor: "pointer",
@@ -910,7 +911,6 @@ function App() {
               </div>
             )}
 
-            {/* SCREEN: Processing */}
             {isProcessing && (
               <Card style={{ padding: 32, textAlign: "center" }}>
                 <div style={{
@@ -931,7 +931,6 @@ function App() {
               </Card>
             )}
 
-            {/* Transcript */}
             {transcript && appState !== "recording" && (
               <Card style={{ padding: 20, marginTop: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -958,7 +957,6 @@ function App() {
               </Card>
             )}
 
-            {/* Generated Note */}
             {soapNote && (
               <Card style={{ padding: 20, marginTop: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
@@ -987,7 +985,6 @@ function App() {
               </Card>
             )}
 
-            {/* Done actions */}
             {appState === "done" && (
               <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
                 <PrimaryBtn onClick={reset} style={{ flex: 1 }}>+ New Assessment</PrimaryBtn>
@@ -995,7 +992,6 @@ function App() {
               </div>
             )}
 
-            {/* Note History */}
             {showHistory && (
               <Card style={{ padding: 20, marginTop: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
