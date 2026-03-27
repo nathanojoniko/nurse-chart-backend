@@ -4,6 +4,7 @@ import uuid
 import os
 import time
 import urllib.request
+import base64
 from datetime import datetime
 
 s3_client = boto3.client('s3', region_name='us-east-1')
@@ -23,12 +24,47 @@ CORS = {
 def respond(status, body):
     return {'statusCode': status, 'headers': CORS, 'body': json.dumps(body)}
 
-def get_org_id(nurse_id):
-    if nurse_id and '@' in nurse_id:
+def decode_jwt_claims(token):
+    """Decode JWT payload without verifying signature (Cognito already verified it via API Gateway)."""
+    try:
+        parts = token.split('.')
+        if len(parts) != 3:
+            return {}
+        padding = 4 - len(parts[1]) % 4
+        payload = parts[1] + ('=' * padding)
+        decoded = base64.urlsafe_b64decode(payload)
+        return json.loads(decoded)
+    except Exception:
+        return {}
+
+def get_identity(event):
+    """Extract orgId, nurseId, and isAdmin from the Authorization token."""
+    auth_header = event.get('headers', {}).get('Authorization', '')
+    if not auth_header:
+        return None, None, False
+
+    claims = decode_jwt_claims(auth_header)
+    groups = claims.get('cognito:groups', [])
+    nurse_id = claims.get('email') or claims.get('username') or claims.get('sub', 'unknown')
+
+    # Find org group — the one starting with org_
+    org_id = None
+    for group in groups:
+        if group.startswith('org_'):
+            org_id = group.replace('org_', '')
+            break
+
+    # Fall back to email domain parsing for legacy/test accounts without groups
+    if not org_id and nurse_id and '@' in nurse_id:
         domain = nurse_id.split('@')[1]
-        org = domain.split('.')[0]
-        return org
-    return 'dev-org'
+        org_id = domain.split('.')[0]
+
+    if not org_id:
+        org_id = 'dev-org'
+
+    is_admin = 'role_admin' in groups
+
+    return org_id, nurse_id, is_admin
 
 def build_prompt(transcript, mode):
     if mode == 'rounding':
@@ -178,9 +214,13 @@ def handler(event, context):
     except json.JSONDecodeError:
         return respond(400, {'error': 'Invalid JSON'})
 
+    # Extract identity from JWT on every request
+    org_id, nurse_id, is_admin = get_identity(event)
+    if not org_id or not nurse_id:
+        return respond(401, {'error': 'Unauthorized'})
+
     if path == '/presign' and http_method == 'POST':
-        nurse_id = body.get('nurseId', 'unknown')
-        audio_key = f"recordings/{nurse_id}/{uuid.uuid4()}.webm"
+        audio_key = f"recordings/{org_id}/{nurse_id}/{uuid.uuid4()}.webm"
         url = s3_client.generate_presigned_url(
             'put_object',
             Params={'Bucket': AUDIO_BUCKET, 'Key': audio_key, 'ContentType': 'audio/webm'},
@@ -188,10 +228,8 @@ def handler(event, context):
         )
         return respond(200, {'uploadUrl': url, 'audioKey': audio_key})
 
-    # START transcription job and return immediately
     if path == '/transcribe' and http_method == 'POST':
         audio_key = body.get('audioKey')
-        nurse_id = body.get('nurseId', 'unknown')
         if not audio_key:
             return respond(400, {'error': 'audioKey is required'})
 
@@ -206,15 +244,11 @@ def handler(event, context):
                 'MaxSpeakerLabels': 2
             }
         )
-        # Return immediately with jobName — frontend will poll /status
         return respond(200, {
             'jobName': job_name,
-            'nurseId': nurse_id,
-            'audioKey': audio_key,
             'status': 'in_progress'
         })
 
-    # POLL transcription job status
     if path == '/status' and http_method == 'GET':
         job_name = (event.get('queryStringParameters') or {}).get('jobName')
         if not job_name:
@@ -235,30 +269,19 @@ def handler(event, context):
                 pass
 
             if not transcript_text.strip():
-                return respond(200, {
-                    'status': 'completed',
-                    'transcript': '',
-                    'empty': True
-                })
+                return respond(200, {'status': 'completed', 'transcript': '', 'empty': True})
 
-            return respond(200, {
-                'status': 'completed',
-                'transcript': transcript_text
-            })
+            return respond(200, {'status': 'completed', 'transcript': transcript_text})
 
         elif status == 'FAILED':
             reason = result['TranscriptionJob'].get('FailureReason', 'Unknown')
-            return respond(200, {
-                'status': 'failed',
-                'error': f'Transcription failed: {reason}'
-            })
+            return respond(200, {'status': 'failed', 'error': f'Transcription failed: {reason}'})
 
         else:
             return respond(200, {'status': 'in_progress'})
 
     if path == '/generate' and http_method == 'POST':
         transcript = body.get('transcript')
-        nurse_id = body.get('nurseId', 'unknown')
         mode = body.get('mode', 'rounding')
         patient = body.get('patient', {})
 
@@ -278,7 +301,6 @@ def handler(event, context):
         response_body = json.loads(response['body'].read())
         note_text = response_body['output']['message']['content'][0]['text']
 
-        org_id = get_org_id(nurse_id)
         table = dynamodb.Table(NOTES_TABLE)
         item = {
             'orgId': org_id,
@@ -295,12 +317,86 @@ def handler(event, context):
         return respond(200, item)
 
     if path == '/notes' and http_method == 'GET':
-        nurse_id = (event.get('queryStringParameters') or {}).get('nurseId', 'unknown')
         table = dynamodb.Table(NOTES_TABLE)
         response = table.query(
             IndexName='nurseId-noteId-index',
             KeyConditionExpression=boto3.dynamodb.conditions.Key('nurseId').eq(nurse_id)
         )
         return respond(200, {'notes': response.get('Items', []), 'count': response.get('Count', 0)})
+
+    # Admin only routes
+    if path == '/admin/nurses' and http_method == 'GET':
+        if not is_admin:
+            return respond(403, {'error': 'Forbidden'})
+
+        cognito = boto3.client('cognito-idp', region_name='us-east-1')
+        USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
+
+        response = cognito.list_users_in_group(
+            UserPoolId=USER_POOL_ID,
+            GroupName=f'org_{org_id}'
+        )
+
+        nurses = []
+        for user in response.get('Users', []):
+            attrs = {a['Name']: a['Value'] for a in user.get('Attributes', [])}
+            nurses.append({
+                'username': user['Username'],
+                'email': attrs.get('email', ''),
+                'status': user['UserStatus'],
+                'enabled': user['Enabled'],
+                'created': user['UserCreateDate'].isoformat(),
+            })
+
+        return respond(200, {'nurses': nurses, 'orgId': org_id})
+
+    if path == '/admin/invite' and http_method == 'POST':
+        if not is_admin:
+            return respond(403, {'error': 'Forbidden'})
+
+        email = body.get('email')
+        if not email:
+            return respond(400, {'error': 'email is required'})
+
+        cognito = boto3.client('cognito-idp', region_name='us-east-1')
+        USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
+
+        # Create user
+        new_user = cognito.admin_create_user(
+            UserPoolId=USER_POOL_ID,
+            Username=email,
+            UserAttributes=[{'Name': 'email', 'Value': email}],
+            DesiredDeliveryMediums=['EMAIL']
+        )
+
+        # Add to org group
+        cognito.admin_add_user_to_group(
+            UserPoolId=USER_POOL_ID,
+            Username=email,
+            GroupName=f'org_{org_id}'
+        )
+
+        return respond(200, {
+            'message': f'Invited {email} to {org_id}',
+            'username': new_user['User']['Username']
+        })
+
+    if path == '/admin/deactivate' and http_method == 'POST':
+        if not is_admin:
+            return respond(403, {'error': 'Forbidden'})
+
+        email = body.get('email')
+        if not email:
+            return respond(400, {'error': 'email is required'})
+
+        cognito = boto3.client('cognito-idp', region_name='us-east-1')
+        USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
+
+        cognito.admin_disable_user(
+            UserPoolId=USER_POOL_ID,
+            Username=email
+        )
+
+        return respond(200, {'message': f'Deactivated {email}'})
 
     return respond(404, {'error': 'Route not found'})
