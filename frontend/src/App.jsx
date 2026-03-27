@@ -453,6 +453,7 @@ function App() {
   const audioChunksRef = useRef([]);
   const inactivityTimerRef = useRef(null);
   const recordingTimerRef = useRef(null);
+  const recordingSecondsRef = useRef(0);
 
   const handleLogin = (token, username) => {
     sessionStorage.setItem("cb_id_token", token);
@@ -486,6 +487,7 @@ function App() {
       setShowHistory(false);
       setSelectedMode(null);
       setRecordingSeconds(0);
+      recordingSecondsRef.current = 0;
     }, INACTIVITY_TIMEOUT_MS);
   }, []);
 
@@ -507,6 +509,7 @@ function App() {
     setSoapNote(null);
     setTranscript("");
     setRecordingSeconds(0);
+    recordingSecondsRef.current = 0;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
@@ -523,7 +526,10 @@ function App() {
       setAppState("recording");
 
       recordingTimerRef.current = setInterval(() => {
-        setRecordingSeconds((prev) => prev + 1);
+        setRecordingSeconds((prev) => {
+          recordingSecondsRef.current = prev + 1;
+          return prev + 1;
+        });
       }, 1000);
 
     } catch (err) {
@@ -544,7 +550,7 @@ function App() {
     try {
       setAppState("uploading");
 
-      if (recordingSeconds < MIN_RECORDING_SECONDS) {
+      if (recordingSecondsRef.current < MIN_RECORDING_SECONDS) {
         setError("⚠ Recording was under 30 seconds. The note may be incomplete or inaccurate — review carefully before submitting.");
       }
 
@@ -623,6 +629,7 @@ function App() {
     setTimedOut(false);
     setSelectedMode(null);
     setRecordingSeconds(0);
+    recordingSecondsRef.current = 0;
     clearInterval(recordingTimerRef.current);
     resetInactivityTimer();
   };
@@ -862,7 +869,6 @@ function App() {
                     </div>
                   )}
 
-                  {/* Timer */}
                   <div style={{
                     fontSize: 32, fontWeight: 700, color: C.text,
                     fontVariantNumeric: "tabular-nums", letterSpacing: "0.05em", marginBottom: 8,
@@ -871,14 +877,12 @@ function App() {
                     {String(recordingSeconds % 60).padStart(2, "0")}
                   </div>
 
-                  {/* Under 30s nudge */}
                   {recordingSeconds < MIN_RECORDING_SECONDS && (
                     <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 16 }}>
                       Minimum {MIN_RECORDING_SECONDS} seconds recommended
                     </div>
                   )}
 
-                  {/* 30-60s encouragement */}
                   {recordingSeconds >= MIN_RECORDING_SECONDS && recordingSeconds < 60 && (
                     <div style={{
                       background: C.tealLight, border: `1px solid ${C.tealBorder}`,
