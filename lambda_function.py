@@ -5,6 +5,7 @@ import os
 import time
 import urllib.request
 import base64
+import re
 from datetime import datetime
 
 s3_client = boto3.client('s3', region_name='us-east-1')
@@ -14,6 +15,7 @@ dynamodb = boto3.resource('dynamodb')
 
 AUDIO_BUCKET = os.environ.get('AUDIO_BUCKET', 'nurse-chart-audio-658150330788')
 NOTES_TABLE = os.environ.get('NOTES_TABLE', 'nurse-chart-notes-dev')
+USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
 
 CORS = {
     'Access-Control-Allow-Origin': '*',
@@ -217,6 +219,88 @@ def handler(event, context):
     except json.JSONDecodeError:
         return respond(400, {'error': 'Invalid JSON'})
 
+    # Public route — no auth required
+    if path == '/signup' and http_method == 'POST':
+        clinic_name = body.get('clinicName', '').strip()
+        admin_email = body.get('adminEmail', '').strip()
+        first_name = body.get('firstName', '').strip()
+        last_name = body.get('lastName', '').strip()
+
+        if not clinic_name or not admin_email or not first_name or not last_name:
+            return respond(400, {'error': 'All fields are required'})
+
+        org_id = re.sub(r'[^a-z0-9]+', '-', clinic_name.lower()).strip('-')
+        if not org_id:
+            return respond(400, {'error': 'Invalid clinic name'})
+
+        cognito_client = boto3.client('cognito-idp', region_name='us-east-1')
+
+        try:
+            # Check if org already exists
+            try:
+                cognito_client.get_group(
+                    GroupName=f'org_{org_id}',
+                    UserPoolId=USER_POOL_ID
+                )
+                return respond(409, {'error': 'A clinic with this name already exists. Please contact support if this is your clinic.'})
+            except cognito_client.exceptions.ResourceNotFoundException:
+                pass
+
+            # Create org group
+            cognito_client.create_group(
+                GroupName=f'org_{org_id}',
+                UserPoolId=USER_POOL_ID,
+                Description=f'{clinic_name} — created {datetime.utcnow().isoformat()}'
+            )
+
+            # Create admin user
+            cognito_client.admin_create_user(
+                UserPoolId=USER_POOL_ID,
+                Username=admin_email,
+                UserAttributes=[
+                    {'Name': 'email', 'Value': admin_email},
+                    {'Name': 'given_name', 'Value': first_name},
+                    {'Name': 'family_name', 'Value': last_name},
+                ],
+                DesiredDeliveryMediums=['EMAIL']
+            )
+
+            # Add to org group and admin role
+            cognito_client.admin_add_user_to_group(
+                UserPoolId=USER_POOL_ID,
+                Username=admin_email,
+                GroupName=f'org_{org_id}'
+            )
+            cognito_client.admin_add_user_to_group(
+                UserPoolId=USER_POOL_ID,
+                Username=admin_email,
+                GroupName='role_admin'
+            )
+
+            # Save org record to DynamoDB
+            table = dynamodb.Table(NOTES_TABLE)
+            table.put_item(Item={
+                'orgId': org_id,
+                'noteId': 'ORG_RECORD',
+                'clinicName': clinic_name,
+                'adminEmail': admin_email,
+                'createdAt': datetime.utcnow().isoformat(),
+                'status': 'trial',
+                'trialStarted': datetime.utcnow().isoformat(),
+            })
+
+            return respond(200, {
+                'message': 'Account created successfully',
+                'orgId': org_id,
+                'adminEmail': admin_email
+            })
+
+        except cognito_client.exceptions.UsernameExistsException:
+            return respond(409, {'error': 'An account with this email already exists.'})
+        except Exception as e:
+            return respond(500, {'error': f'Signup failed: {str(e)}'})
+
+    # All routes below require authentication
     org_id, nurse_id, is_admin = get_identity(event)
     if not org_id or not nurse_id:
         return respond(401, {'error': 'Unauthorized'})
@@ -327,10 +411,8 @@ def handler(event, context):
         if not is_admin:
             return respond(403, {'error': 'Forbidden'})
 
-        cognito = boto3.client('cognito-idp', region_name='us-east-1')
-        USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
-
-        response = cognito.list_users_in_group(
+        cognito_client = boto3.client('cognito-idp', region_name='us-east-1')
+        response = cognito_client.list_users_in_group(
             UserPoolId=USER_POOL_ID,
             GroupName=f'org_{org_id}'
         )
@@ -356,17 +438,16 @@ def handler(event, context):
         if not email:
             return respond(400, {'error': 'email is required'})
 
-        cognito = boto3.client('cognito-idp', region_name='us-east-1')
-        USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
+        cognito_client = boto3.client('cognito-idp', region_name='us-east-1')
 
-        new_user = cognito.admin_create_user(
+        new_user = cognito_client.admin_create_user(
             UserPoolId=USER_POOL_ID,
             Username=email,
             UserAttributes=[{'Name': 'email', 'Value': email}],
             DesiredDeliveryMediums=['EMAIL']
         )
 
-        cognito.admin_add_user_to_group(
+        cognito_client.admin_add_user_to_group(
             UserPoolId=USER_POOL_ID,
             Username=email,
             GroupName=f'org_{org_id}'
@@ -385,10 +466,8 @@ def handler(event, context):
         if not email:
             return respond(400, {'error': 'email is required'})
 
-        cognito = boto3.client('cognito-idp', region_name='us-east-1')
-        USER_POOL_ID = os.environ.get('USER_POOL_ID', 'us-east-1_1YmX0W5wu')
-
-        cognito.admin_disable_user(
+        cognito_client = boto3.client('cognito-idp', region_name='us-east-1')
+        cognito_client.admin_disable_user(
             UserPoolId=USER_POOL_ID,
             Username=email
         )
