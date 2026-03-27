@@ -3,6 +3,11 @@
 }
 html {
   height: 100%;
+  overflow-y: scroll;
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
 }
 body {
   margin: 0;
