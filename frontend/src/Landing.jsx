@@ -133,7 +133,7 @@ function Hero() {
               background: C.tealBright,
               boxShadow: `0 0 8px ${C.tealBright}`,
             }} />
-            HIPAA-eligible · Built for clinicians
+            HIPAA-eligible · Built for nurses
           </div>
 
           <h1 style={{
