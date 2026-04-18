@@ -180,7 +180,7 @@ function AdminScreen({ idToken, orgId }) {
     }
   };
 
-  useEffect(() => { loadNurses(); }, []);
+  useEffect(() => { loadNurses(); }, [idToken]);
 
   const handleInvite = async () => {
     if (!inviteEmail) return;
@@ -512,7 +512,7 @@ function App() {
 
   useEffect(() => {
     if (!idToken) return;
-    const events = ["mousemove", "mousedown", "keypress", "touchstart", "scroll"];
+    const events = ["mousemove", "mousedown", "keydown", "touchstart", "scroll"];
     events.forEach((e) => window.addEventListener(e, resetInactivityTimer));
     resetInactivityTimer();
     return () => {
