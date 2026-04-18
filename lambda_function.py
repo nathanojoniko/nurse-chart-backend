@@ -306,31 +306,37 @@ def handler(event, context):
         return respond(401, {'error': 'Unauthorized'})
 
     if path == '/presign' and http_method == 'POST':
-        audio_key = f"recordings/{org_id}/{nurse_id}/{uuid.uuid4()}.webm"
-        url = s3_client.generate_presigned_url(
-            'put_object',
-            Params={'Bucket': AUDIO_BUCKET, 'Key': audio_key, 'ContentType': 'audio/webm'},
-            ExpiresIn=300
-        )
-        return respond(200, {'uploadUrl': url, 'audioKey': audio_key})
+        try:
+            audio_key = f"recordings/{org_id}/{nurse_id}/{uuid.uuid4()}.webm"
+            url = s3_client.generate_presigned_url(
+                'put_object',
+                Params={'Bucket': AUDIO_BUCKET, 'Key': audio_key, 'ContentType': 'audio/webm'},
+                ExpiresIn=300
+            )
+            return respond(200, {'uploadUrl': url, 'audioKey': audio_key})
+        except Exception as e:
+            return respond(500, {'error': 'Failed to generate upload URL'})
 
     if path == '/transcribe' and http_method == 'POST':
         audio_key = body.get('audioKey')
         if not audio_key:
             return respond(400, {'error': 'audioKey is required'})
 
-        job_name = f"nursechart-{uuid.uuid4()}"
-        transcribe.start_transcription_job(
-            TranscriptionJobName=job_name,
-            Media={'MediaFileUri': f"s3://{AUDIO_BUCKET}/{audio_key}"},
-            MediaFormat='webm',
-            LanguageCode='en-US',
-            Settings={
-                'ShowSpeakerLabels': True,
-                'MaxSpeakerLabels': 2
-            }
-        )
-        return respond(200, {'jobName': job_name, 'status': 'in_progress'})
+        try:
+            job_name = f"nursechart-{uuid.uuid4()}"
+            transcribe.start_transcription_job(
+                TranscriptionJobName=job_name,
+                Media={'MediaFileUri': f"s3://{AUDIO_BUCKET}/{audio_key}"},
+                MediaFormat='webm',
+                LanguageCode='en-US',
+                Settings={
+                    'ShowSpeakerLabels': True,
+                    'MaxSpeakerLabels': 2
+                }
+            )
+            return respond(200, {'jobName': job_name, 'status': 'in_progress'})
+        except Exception as e:
+            return respond(500, {'error': 'Failed to start transcription'})
 
     if path == '/status' and http_method == 'GET':
         job_name = (event.get('queryStringParameters') or {}).get('jobName')
@@ -348,7 +354,7 @@ def handler(event, context):
 
             try:
                 transcribe.delete_transcription_job(TranscriptionJobName=job_name)
-            except:
+            except Exception:
                 pass
 
             if not transcript_text.strip():
@@ -373,30 +379,37 @@ def handler(event, context):
 
         prompt = build_prompt(transcript, mode)
 
-        response = bedrock.invoke_model(
-            modelId='amazon.nova-micro-v1:0',
-            body=json.dumps({
-                "messages": [{"role": "user", "content": [{"text": prompt}]}],
-                "inferenceConfig": {"maxTokens": 1024}
-            }),
-            contentType='application/json'
-        )
-        response_body = json.loads(response['body'].read())
-        note_text = response_body['output']['message']['content'][0]['text']
+        try:
+            response = bedrock.invoke_model(
+                modelId=os.environ.get('BEDROCK_MODEL_ID', 'amazon.nova-micro-v1:0'),
+                body=json.dumps({
+                    "messages": [{"role": "user", "content": [{"text": prompt}]}],
+                    "inferenceConfig": {"maxTokens": 1024}
+                }),
+                contentType='application/json'
+            )
+            response_body = json.loads(response['body'].read())
+            note_text = response_body['output']['message']['content'][0]['text']
+        except Exception as e:
+            return respond(500, {'error': 'Failed to generate note'})
 
-        table = dynamodb.Table(NOTES_TABLE)
-        item = {
-            'orgId': org_id,
-            'noteId': str(uuid.uuid4()),
-            'nurseId': nurse_id,
-            'timestamp': datetime.utcnow().isoformat(),
-            'transcript': transcript,
-            'soapNote': note_text,
-            'mode': mode,
-            'status': 'draft',
-            'patient': patient,
-        }
-        table.put_item(Item=item)
+        try:
+            table = dynamodb.Table(NOTES_TABLE)
+            item = {
+                'orgId': org_id,
+                'noteId': str(uuid.uuid4()),
+                'nurseId': nurse_id,
+                'timestamp': datetime.utcnow().isoformat(),
+                'transcript': transcript,
+                'soapNote': note_text,
+                'mode': mode,
+                'status': 'draft',
+                'patient': patient,
+            }
+            table.put_item(Item=item)
+        except Exception as e:
+            return respond(500, {'error': 'Failed to save note'})
+
         return respond(200, item)
 
     if path == '/notes' and http_method == 'GET':
@@ -440,18 +453,22 @@ def handler(event, context):
 
         cognito_client = boto3.client('cognito-idp', region_name='us-east-1')
 
-        new_user = cognito_client.admin_create_user(
-            UserPoolId=USER_POOL_ID,
-            Username=email,
-            UserAttributes=[{'Name': 'email', 'Value': email}],
-            DesiredDeliveryMediums=['EMAIL']
-        )
-
-        cognito_client.admin_add_user_to_group(
-            UserPoolId=USER_POOL_ID,
-            Username=email,
-            GroupName=f'org_{org_id}'
-        )
+        try:
+            new_user = cognito_client.admin_create_user(
+                UserPoolId=USER_POOL_ID,
+                Username=email,
+                UserAttributes=[{'Name': 'email', 'Value': email}],
+                DesiredDeliveryMediums=['EMAIL']
+            )
+            cognito_client.admin_add_user_to_group(
+                UserPoolId=USER_POOL_ID,
+                Username=email,
+                GroupName=f'org_{org_id}'
+            )
+        except cognito_client.exceptions.UsernameExistsException:
+            return respond(409, {'error': 'A user with this email already exists.'})
+        except Exception as e:
+            return respond(500, {'error': 'Failed to invite user'})
 
         return respond(200, {
             'message': f'Invited {email} to {org_id}',
@@ -467,10 +484,16 @@ def handler(event, context):
             return respond(400, {'error': 'email is required'})
 
         cognito_client = boto3.client('cognito-idp', region_name='us-east-1')
-        cognito_client.admin_disable_user(
-            UserPoolId=USER_POOL_ID,
-            Username=email
-        )
+
+        try:
+            cognito_client.admin_disable_user(
+                UserPoolId=USER_POOL_ID,
+                Username=email
+            )
+        except cognito_client.exceptions.UserNotFoundException:
+            return respond(404, {'error': 'User not found'})
+        except Exception as e:
+            return respond(500, {'error': 'Failed to deactivate user'})
 
         return respond(200, {'message': f'Deactivated {email}'})
 
