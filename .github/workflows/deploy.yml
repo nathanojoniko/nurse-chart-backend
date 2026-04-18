@@ -10,18 +10,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4 # Updated to v4
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4 # Updated to v4
+        uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
 
-      - name: Zip and Update Lambda
+      - name: Build deployment package
         run: |
-          zip function.zip lambda_function.py
+          rm -rf build function.zip
+          mkdir -p build
+          pip install --no-cache-dir --target build -r requirements.txt
+          cp lambda_function.py build/
+          cd build && zip -r ../function.zip . >/dev/null
+
+      - name: Deploy to Lambda
+        run: |
           aws lambda update-function-code \
             --function-name nurse-chart-orchestrator-dev \
             --zip-file fileb://function.zip
