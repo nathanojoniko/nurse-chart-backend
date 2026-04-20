@@ -34,7 +34,7 @@ _jwk_client = PyJWKClient(JWKS_URL, cache_keys=True, lifespan=3600)
 
 def cors_headers(event):
     origin = (event.get('headers') or {}).get('Origin') or (event.get('headers') or {}).get('origin') or ''
-    allow_origin = origin if origin in ALLOWED_ORIGINS else (ALLOWED_ORIGINS[0] if ALLOWED_ORIGINS else '')
+    allow_origin = origin if (origin and origin in ALLOWED_ORIGINS) else '*'
     return {
         'Access-Control-Allow-Origin': allow_origin,
         'Access-Control-Allow-Headers': 'Content-Type,Authorization',
