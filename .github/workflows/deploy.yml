@@ -17,6 +17,18 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install dependencies into package directory
+        run: |
+          mkdir -p package
+          pip install --target package "PyJWT[crypto]==2.8.0"
+
+      - name: Build deployment zip
+        run: |
+          cd package
+          zip -r ../function.zip . -x "*.dist-info/*" "*__pycache__/*"
+          cd ..
+          zip function.zip lambda_function.py
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -24,16 +36,21 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
 
-      - name: Build deployment package
-        run: |
-          rm -rf build function.zip
-          mkdir -p build
-          pip install --no-cache-dir --target build -r requirements.txt
-          cp lambda_function.py build/
-          cd build && zip -r ../function.zip . >/dev/null
-
-      - name: Deploy to Lambda
+      - name: Update Lambda function
         run: |
           aws lambda update-function-code \
             --function-name nurse-chart-orchestrator-dev \
             --zip-file fileb://function.zip
+
+      - name: Wait for Lambda update to complete
+        run: |
+          aws lambda wait function-updated \
+            --function-name nurse-chart-orchestrator-dev \
+            --region us-east-1
+
+      - name: Verify deployment
+        run: |
+          aws lambda get-function-configuration \
+            --function-name nurse-chart-orchestrator-dev \
+            --region us-east-1 \
+            --query '{state: State, status: LastUpdateStatus, size: CodeSize}'
