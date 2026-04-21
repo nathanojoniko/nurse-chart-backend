@@ -3,12 +3,16 @@ import boto3
 import uuid
 import os
 import hashlib
+import logging
 import urllib.request
 import re
 from datetime import datetime, timezone
 
 import jwt
 from jwt import PyJWKClient
+
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
 
 s3_client = boto3.client('s3', region_name='us-east-1')
 transcribe = boto3.client('transcribe', region_name='us-east-1')
@@ -67,13 +71,23 @@ def verify_jwt(token):
 def get_identity(event):
     auth_header = (event.get('headers') or {}).get('Authorization') or (event.get('headers') or {}).get('authorization') or ''
     if not auth_header:
+        logger.warning('auth.no_header')
         return None, None, False
 
     token = auth_header[7:] if auth_header.lower().startswith('bearer ') else auth_header
 
     try:
         claims = verify_jwt(token)
-    except Exception:
+    except jwt.ExpiredSignatureError:
+        logger.warning('auth.token_expired')
+        return None, None, False
+    except jwt.InvalidTokenError as e:
+        logger.warning('auth.invalid_token: %s', str(e))
+        return None, None, False
+    except Exception as e:
+        # Unexpected failure (network, missing dependency, JWKS fetch, etc.)
+        # Log type and message so we can diagnose without leaking token contents.
+        logger.error('auth.verify_failed: %s: %s', type(e).__name__, str(e))
         return None, None, False
 
     groups = claims.get('cognito:groups') or []
@@ -85,7 +99,11 @@ def get_identity(event):
             org_id = group[len('org_'):]
             break
 
-    if not org_id or not nurse_id:
+    if not org_id:
+        logger.warning('auth.no_org_group: nurse_id=%s groups=%s', nurse_id, groups)
+        return None, None, False
+    if not nurse_id:
+        logger.warning('auth.no_identity_claim')
         return None, None, False
 
     is_admin = 'role_admin' in groups
@@ -106,143 +124,38 @@ Never fill in plausible-sounding details that were not explicitly mentioned.
 """
 
 
-def identify_speakers(raw_transcript):
-    """
-    Determine which speaker label (spk_0, spk_1) is the nurse vs the patient
-    by sending the raw transcript to Bedrock for classification.
-
-    Returns a dict like {'spk_0': 'Nurse', 'spk_1': 'Patient'}.
-    Falls back to {'spk_0': 'Nurse', 'spk_1': 'Patient'} on any failure.
-    """
-    default_mapping = {'spk_0': 'Nurse', 'spk_1': 'Patient'}
-
-    if not raw_transcript or not raw_transcript.strip():
-        return default_mapping
-
-    # Detect which speaker labels actually appear in the transcript.
-    speakers_present = set()
-    for line in raw_transcript.split('\n'):
-        match = re.match(r'^(spk_\d+):', line)
-        if match:
-            speakers_present.add(match.group(1))
-
-    if len(speakers_present) <= 1:
-        # Only one speaker (or none) — no ambiguity to resolve.
-        return default_mapping
-
-    # Trim very long transcripts to control cost/latency on the classification call.
-    classification_input = raw_transcript[:3000]
-
-    classification_prompt = f"""You will read a short transcript of a clinical conversation between two speakers labeled spk_0 and spk_1. One is a nurse, one is a patient.
-
-Identify which speaker is the nurse based on conversational cues such as:
-- Asking clinical questions ("how are you feeling", "any pain", "let me check your blood pressure")
-- Reporting clinical findings ("your blood pressure is", "lungs sound clear")
-- Performing assessments or procedures
-- Providing patient education or instructions
-
-The patient typically:
-- Reports symptoms or how they feel
-- Answers questions
-- Says things like "thank you nurse"
-
-Respond with ONLY one of these two strings, nothing else:
-spk_0_is_nurse
-spk_1_is_nurse
-
-Transcript:
-{classification_input}"""
-
-    try:
-        response = bedrock.invoke_model(
-            modelId='amazon.nova-micro-v1:0',
-            body=json.dumps({
-                "messages": [{"role": "user", "content": [{"text": classification_prompt}]}],
-                "inferenceConfig": {"maxTokens": 20, "temperature": 0.0}
-            }),
-            contentType='application/json'
-        )
-        response_body = json.loads(response['body'].read())
-        answer = response_body['output']['message']['content'][0]['text'].strip().lower()
-
-        if 'spk_1_is_nurse' in answer:
-            return {'spk_0': 'Patient', 'spk_1': 'Nurse'}
-        elif 'spk_0_is_nurse' in answer:
-            return {'spk_0': 'Nurse', 'spk_1': 'Patient'}
-        else:
-            # Unrecognized response — fall back safely.
-            return default_mapping
-
-    except Exception:
-        # Any Bedrock failure falls back to the default mapping.
-        return default_mapping
-
-
-def relabel_transcript(raw_transcript, mapping):
-    """
-    Replace 'spk_X:' line prefixes with the role names from mapping.
-    Lines whose speaker is not in the mapping are passed through unchanged.
-    """
-    if not raw_transcript:
-        return raw_transcript
-
-    output_lines = []
-    for line in raw_transcript.split('\n'):
-        match = re.match(r'^(spk_\d+):\s*(.*)$', line)
-        if match:
-            speaker_label = match.group(1)
-            content = match.group(2)
-            role = mapping.get(speaker_label, speaker_label)
-            output_lines.append(f"{role}: {content}")
-        else:
-            output_lines.append(line)
-    return '\n'.join(output_lines)
-
-
 def build_prompt(transcript, mode):
     if mode == 'rounding':
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation between a nurse and patient during a rounding assessment.
 Speakers are labeled as Nurse and Patient.
-Convert the conversation into a structured nursing assessment note in the format below.
-DO NOT use SOAP format. DO NOT use the headers Subjective, Objective, Assessment, or Plan as section labels — only the body system headers and the two outer sections specified below.
+Extract only the clinically relevant information and convert it into a structured head-to-toe nursing SOAP note.
 {ANTI_HALLUCINATION}
-Use exactly this structure with these exact section headers:
+Use these four clearly labeled sections:
 
-PATIENT REPORT:
-Briefly summarize what the patient reported in their own experience — chief complaint, symptoms, pain (with scale if mentioned), and any relevant history they shared. 2-4 sentences. Write 'Not documented.' if the patient did not share anything.
+SUBJECTIVE:
+Document chief complaint, symptoms reported by patient, pain scale if mentioned, and relevant history discussed.
 
-VITAL SIGNS:
-List any vital signs mentioned (BP, HR, RR, SpO2, temperature, pain). One per line. Write 'Not documented.' if none mentioned.
+OBJECTIVE:
+Document any vital signs, physical findings, and head-to-toe system findings mentioned:
+- Neurological
+- Cardiovascular
+- Respiratory
+- Gastrointestinal
+- Genitourinary
+- Musculoskeletal
+- Integumentary
+- Psychosocial
+Only include systems that were discussed. Write 'Not assessed' for others.
 
-NEUROLOGICAL:
-Document level of consciousness, orientation, speech, mood, any neurological symptoms discussed. Write 'Not assessed.' if not discussed.
+ASSESSMENT:
+Document nursing diagnoses or clinical impressions based on findings.
 
-CARDIOVASCULAR:
-Document heart sounds, peripheral pulses, edema, capillary refill, chest pain. Write 'Not assessed.' if not discussed.
+PLAN:
+Document nursing interventions, patient education provided, and follow-up actions.
 
-RESPIRATORY:
-Document breath sounds, respiratory effort, oxygen use, cough, shortness of breath. Write 'Not assessed.' if not discussed.
-
-GASTROINTESTINAL:
-Document appetite, nausea, bowel sounds, last bowel movement, abdominal findings. Write 'Not assessed.' if not discussed.
-
-GENITOURINARY:
-Document urinary output, continence, catheter status, any GU symptoms. Write 'Not assessed.' if not discussed.
-
-MUSCULOSKELETAL:
-Document mobility, gait, strength, range of motion, fall risk concerns. Write 'Not assessed.' if not discussed.
-
-INTEGUMENTARY:
-Document skin condition, color, turgor, wounds, pressure points, dressings. Write 'Not assessed.' if not discussed.
-
-PSYCHOSOCIAL:
-Document mood, affect, support system, coping, emotional state. Write 'Not assessed.' if not discussed.
-
-NURSING ACTIONS AND PLAN:
-Document any nursing interventions performed, patient education provided, and follow-up actions planned. Write 'Not documented.' if none discussed.
-
-Use standard nursing language. Ignore greetings, small talk, and non-clinical exchanges. Do not output any section headers other than the ones listed above.
+Use standard nursing language. If information for a section is not present, write 'Not documented.'
+Ignore greetings, small talk, and non-clinical exchanges.
 
 Conversation:
 {transcript}"""
@@ -331,10 +244,6 @@ Conversation:
 
 
 def parse_transcript(data):
-    """
-    Build a transcript with raw spk_0/spk_1 labels (not Nurse/Patient).
-    Speaker identification happens later in /generate.
-    """
     items = data['results']['items']
     segments = data['results'].get('speaker_labels', {}).get('segments', [])
     labeled_lines = []
@@ -349,7 +258,8 @@ def parse_transcript(data):
             and start <= float(i.get('start_time', 0)) <= end
         ]
         if words:
-            labeled_lines.append(f"{speaker}: {' '.join(words)}")
+            label = 'Nurse' if speaker == 'spk_0' else 'Patient'
+            labeled_lines.append(f"{label}: {' '.join(words)}")
     return '\n'.join(labeled_lines)
 
 
@@ -499,7 +409,7 @@ def handler(event, context):
             transcript_url = result['TranscriptionJob']['Transcript']['TranscriptFileUri']
             with urllib.request.urlopen(transcript_url) as r:
                 data = json.loads(r.read().decode())
-            raw_transcript = parse_transcript(data)
+            transcript_text = parse_transcript(data)
 
             try:
                 transcribe.delete_transcription_job(TranscriptionJobName=job_name)
@@ -507,12 +417,8 @@ def handler(event, context):
                 # Non-fatal: leaves the completed job behind for later GC.
                 pass
 
-            if not raw_transcript.strip():
+            if not transcript_text.strip():
                 return respond(200, {'status': 'completed', 'transcript': '', 'empty': True}, event)
-
-            # Identify which speaker is the nurse and relabel before returning.
-            mapping = identify_speakers(raw_transcript)
-            transcript_text = relabel_transcript(raw_transcript, mapping)
 
             return respond(200, {'status': 'completed', 'transcript': transcript_text}, event)
 
@@ -537,15 +443,7 @@ def handler(event, context):
         if not isinstance(patient, dict):
             return respond(400, {'error': 'patient must be an object'}, event)
 
-        # If the transcript still has raw spk_X labels, identify and relabel them.
-        # If the frontend has already passed in Nurse/Patient labels, this is a no-op.
-        if re.search(r'^spk_\d+:', transcript, re.MULTILINE):
-            mapping = identify_speakers(transcript)
-            labeled_transcript = relabel_transcript(transcript, mapping)
-        else:
-            labeled_transcript = transcript
-
-        prompt = build_prompt(labeled_transcript, mode)
+        prompt = build_prompt(transcript, mode)
 
         response = bedrock.invoke_model(
             modelId='amazon.nova-micro-v1:0',
@@ -564,7 +462,7 @@ def handler(event, context):
             'noteId': str(uuid.uuid4()),
             'nurseId': nurse_id,
             'timestamp': now_iso(),
-            'transcript': labeled_transcript,
+            'transcript': transcript,
             'soapNote': note_text,
             'mode': mode,
             'status': 'draft',
