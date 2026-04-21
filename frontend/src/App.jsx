@@ -632,7 +632,8 @@ function App() {
   const loadHistory = async () => {
     try {
       const res = await axios.get(`${API}/notes?nurseId=${nurseUsername}`, { headers: authHeaders() });
-      setNotes(res.data.notes || res.data);
+      setNotes(res.data.notes || []);
+      setError("");
       setShowHistory(true);
     } catch (err) {
       setError("Could not load note history.");
