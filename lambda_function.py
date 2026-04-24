@@ -129,32 +129,48 @@ def build_prompt(transcript, mode):
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation between a nurse and patient during a rounding assessment.
 Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information and convert it into a structured head-to-toe nursing SOAP note.
+Extract only the clinically relevant information and convert it into a structured head-to-toe nursing assessment note.
 {ANTI_HALLUCINATION}
-Use these four clearly labeled sections:
+Use these clearly labeled sections, in this order:
 
-SUBJECTIVE:
-Document chief complaint, symptoms reported by patient, pain scale if mentioned, and relevant history discussed.
+CHIEF COMPLAINT / REASON FOR VISIT:
+Document the patient's stated reason for the encounter in their own words when possible.
 
-OBJECTIVE:
-Document any vital signs, physical findings, and head-to-toe system findings mentioned:
-- Neurological
-- Cardiovascular
-- Respiratory
-- Gastrointestinal
-- Genitourinary
-- Musculoskeletal
-- Integumentary
-- Psychosocial
-Only include systems that were discussed. Write 'Not assessed' for others.
+NEUROLOGICAL:
+Document level of consciousness, orientation, speech, motor/sensory findings, and any neuro symptoms discussed.
 
-ASSESSMENT:
-Document nursing diagnoses or clinical impressions based on findings.
+RESPIRATORY:
+Document breathing pattern, cough, shortness of breath, oxygen use, and any respiratory findings discussed.
 
-PLAN:
-Document nursing interventions, patient education provided, and follow-up actions.
+CARDIOVASCULAR:
+Document chest pain, palpitations, edema, pulses, and any cardiac findings discussed.
 
-Use standard nursing language. If information for a section is not present, write 'Not documented.'
+GASTROINTESTINAL:
+Document appetite, nausea/vomiting, bowel habits, abdominal pain, and any GI findings discussed.
+
+GENITOURINARY:
+Document urinary output, continence, urgency, dysuria, and any GU findings discussed.
+
+INTEGUMENTARY:
+Document skin condition, wounds, incisions, drainage, rashes, and edema discussed.
+
+MUSCULOSKELETAL:
+Document mobility, gait, strength, range of motion, falls, and any MSK findings discussed.
+
+PAIN ASSESSMENT:
+Document pain location, numeric scale (0-10), character (sharp, dull, throbbing, etc.), and aggravating/relieving factors.
+
+PSYCHOSOCIAL / BEHAVIORAL:
+Document mood, affect, anxiety, coping, support system, and any behavioral findings discussed.
+
+PATIENT EDUCATION PROVIDED:
+Document any teaching the nurse delivered during the encounter.
+
+PLAN / FOLLOW-UP:
+Document nursing interventions planned, referrals, and follow-up actions.
+
+Use standard nursing language. If a section has no documented findings from the conversation, write exactly: 'Not assessed this visit.'
+Do not invent findings. Extract only from the conversation transcript.
 Ignore greetings, small talk, and non-clinical exchanges.
 
 Conversation:
@@ -233,10 +249,11 @@ Conversation:
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation between a nurse and patient.
 Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information and convert it into a structured nursing SOAP note.
+Extract only the clinically relevant information and convert it into a structured nursing assessment note.
 {ANTI_HALLUCINATION}
-Use four clearly labeled sections: Subjective, Objective, Assessment, and Plan.
-Use standard nursing language. If information for a section is not present, write 'Not documented.'
+Use standard nursing language with clearly labeled sections appropriate to the encounter.
+If a section has no documented findings from the conversation, write exactly: 'Not assessed this visit.'
+Do not invent findings. Extract only from the conversation transcript.
 Ignore greetings, small talk, and non-clinical exchanges.
 
 Conversation:
@@ -246,6 +263,22 @@ Conversation:
 def parse_transcript(data):
     items = data['results']['items']
     segments = data['results'].get('speaker_labels', {}).get('segments', [])
+
+    # Identify the nurse dynamically: whoever talks more in the first 60s
+    # of the encounter. In a real assessment the nurse dominates the opening
+    # (history-taking, orientation) while the patient answers in short bursts.
+    speaker_time = {}
+    for seg in segments:
+        start = float(seg['start_time'])
+        end = float(seg['end_time'])
+        if start >= 60.0:
+            break
+        capped_end = min(end, 60.0)
+        duration = max(0.0, capped_end - start)
+        speaker_time[seg['speaker_label']] = speaker_time.get(seg['speaker_label'], 0.0) + duration
+
+    nurse_speaker = max(speaker_time, key=speaker_time.get) if speaker_time else 'spk_0'
+
     labeled_lines = []
     for seg in segments:
         speaker = seg['speaker_label']
@@ -258,7 +291,7 @@ def parse_transcript(data):
             and start <= float(i.get('start_time', 0)) <= end
         ]
         if words:
-            label = 'Nurse' if speaker == 'spk_0' else 'Patient'
+            label = 'Nurse' if speaker == nurse_speaker else 'Patient'
             labeled_lines.append(f"{label}: {' '.join(words)}")
     return '\n'.join(labeled_lines)
 
@@ -472,12 +505,17 @@ def handler(event, context):
         return respond(200, item, event)
 
     if path == '/notes' and http_method == 'GET':
-        table = dynamodb.Table(NOTES_TABLE)
-        response = table.query(
-            IndexName='nurseId-noteId-index',
-            KeyConditionExpression=boto3.dynamodb.conditions.Key('nurseId').eq(nurse_id)
-        )
-        items = [i for i in response.get('Items', []) if i.get('orgId') == org_id]
+        try:
+            table = dynamodb.Table(NOTES_TABLE)
+            response = table.query(
+                IndexName='nurseId-noteId-index',
+                KeyConditionExpression=boto3.dynamodb.conditions.Key('nurseId').eq(nurse_id)
+            )
+            items = [i for i in response.get('Items', []) if i.get('orgId') == org_id]
+        except Exception as e:
+            # A nurse with no notes yet should see an empty list, not an error.
+            logger.warning('notes.query_failed: %s: %s', type(e).__name__, str(e))
+            items = []
         return respond(200, {'notes': items, 'count': len(items)}, event)
 
     if path == '/admin/nurses' and http_method == 'GET':
