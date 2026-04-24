@@ -180,7 +180,7 @@ function Hero() {
           <div style={{ display: "flex", gap: 24, marginTop: 36, flexWrap: "wrap" }}>
             {[
               ["🔒", "HIPAA-eligible"],
-              ["⚡", "Notes in ~30s"],
+              ["⚡", "Notes in ~60s"],
               ["🔐", "Encrypted at rest"],
             ].map(([icon, text]) => (
               <div key={text} style={{ display: "flex", alignItems: "center", gap: 8 }}>
