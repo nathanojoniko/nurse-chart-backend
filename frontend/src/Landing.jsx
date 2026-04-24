@@ -277,10 +277,10 @@ function HeroCard() {
             fontSize: 12, color: "rgba(255,255,255,0.85)",
             lineHeight: 1.6,
           }}>
-            <div><strong style={{ color: C.tealBright }}>S:</strong> Pt reports chest pain 6/10 since AM, denies SOB.</div>
-            <div><strong style={{ color: C.tealBright }}>O:</strong> A&O x3, vitals stable, in NAD.</div>
-            <div><strong style={{ color: C.tealBright }}>A:</strong> Acute chest pain, etiology TBD.</div>
-            <div><strong style={{ color: C.tealBright }}>P:</strong> Notify MD, obtain EKG, monitor.</div>
+            <div><strong style={{ color: C.tealBright }}>Chief Complaint:</strong> Chest pain 6/10 since this morning.</div>
+            <div><strong style={{ color: C.tealBright }}>Cardiovascular:</strong> A&O x3, vitals stable, in NAD.</div>
+            <div><strong style={{ color: C.tealBright }}>Pain:</strong> 6/10, substernal, denies radiation or SOB.</div>
+            <div><strong style={{ color: C.tealBright }}>Plan / Follow-up:</strong> Notify MD, obtain EKG, monitor.</div>
           </div>
         </div>
       </div>
