@@ -330,7 +330,7 @@ function Features() {
     {
       icon: "🔒",
       title: "HIPAA-eligible",
-      desc: "Runs on HIPAA-eligible AWS infrastructure. Audio auto-deleted within 24 hours.",
+      desc: "Runs on HIPAA-eligible AWS infrastructure. Audio auto-deleted within 48 hours.",
     },
     {
       icon: "⚡",
@@ -492,7 +492,7 @@ function Security() {
           {[
             ["🏥", "HIPAA-eligible", "AWS infrastructure with BAA"],
             ["🔐", "Encrypted", "At rest and in transit"],
-            ["🗑", "Auto-delete", "Audio purged within 24 hrs"],
+            ["🗑", "Auto-delete", "Audio purged within 48 hrs"],
             ["🔑", "SSO-ready", "Cognito-based authentication"],
           ].map(([icon, title, desc]) => (
             <div key={title} style={{

@@ -81,6 +81,195 @@ const C = {
 
 const font = { body: "'DM Sans', 'Segoe UI', system-ui, sans-serif" };
 
+const SECTION_LABELS = {
+  chiefComplaint: "Chief Complaint",
+  neurological: "Neurological",
+  respiratory: "Respiratory",
+  cardiovascular: "Cardiovascular",
+  gastrointestinal: "Gastrointestinal",
+  genitourinary: "Genitourinary",
+  integumentary: "Integumentary",
+  musculoskeletal: "Musculoskeletal",
+  painAssessment: "Pain Assessment",
+  psychosocial: "Psychosocial / Behavioral",
+  patientEducation: "Patient Education",
+  plan: "Plan / Follow-up",
+  medicationAdministered: "Medication Administered",
+  preAdministrationAssessment: "Pre-Administration Assessment",
+  patientResponse: "Patient Response",
+  nurseSignature: "Nurse Signature",
+  procedure: "Procedure",
+  indication: "Indication",
+  consent: "Consent",
+  procedureDetails: "Procedure Details",
+  specimenResults: "Specimen / Results",
+  patientTolerance: "Patient Tolerance",
+  postProcedureAssessment: "Post-Procedure Assessment",
+};
+
+const SUB_LABELS = {
+  location: "Location",
+  scale: "Scale",
+  character: "Character",
+  aggravating: "Aggravating factors",
+  relieving: "Relieving factors",
+};
+
+function formatLabel(key, map) {
+  if (map[key]) return map[key];
+  const spaced = key.replace(/([A-Z])/g, " $1").trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function isEmptyValue(value) {
+  if (value === null || value === undefined) return true;
+  const str = String(value).trim();
+  if (!str) return true;
+  return /^not assessed this visit\.?$/i.test(str) || /^not documented\.?$/i.test(str);
+}
+
+function NoteView({ noteData, fallbackText }) {
+  if (!noteData || typeof noteData !== "object") {
+    if (fallbackText) {
+      return (
+        <div style={{ background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 10, padding: 16 }}>
+          <pre style={{ whiteSpace: "pre-wrap", fontFamily: font.body, fontSize: 13, color: C.textMid, margin: 0, lineHeight: 1.7 }}>
+            {fallbackText}
+          </pre>
+        </div>
+      );
+    }
+    return null;
+  }
+  return (
+    <div style={{
+      background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 10,
+      padding: 16, display: "flex", flexDirection: "column", gap: 14,
+    }}>
+      {Object.entries(noteData).map(([key, value]) => (
+        <NoteSection key={key} sectionKey={key} value={value} />
+      ))}
+    </div>
+  );
+}
+
+function NoteSection({ sectionKey, value }) {
+  const label = formatLabel(sectionKey, SECTION_LABELS);
+  const isObj = value && typeof value === "object" && !Array.isArray(value);
+  return (
+    <div>
+      <div style={{
+        fontSize: 11, fontWeight: 700, color: C.text,
+        letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 6,
+      }}>
+        {label}
+      </div>
+      {isObj ? (
+        <div style={{
+          display: "flex", flexDirection: "column", gap: 4,
+          paddingLeft: 12, borderLeft: `2px solid ${C.border}`,
+        }}>
+          {Object.entries(value).map(([subKey, subValue]) => {
+            const empty = isEmptyValue(subValue);
+            const display = empty ? "Not assessed this visit." : String(subValue);
+            return (
+              <div key={subKey} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: C.textMid, minWidth: 120 }}>
+                  {formatLabel(subKey, SUB_LABELS)}:
+                </span>
+                <span style={{
+                  fontSize: 13, lineHeight: 1.5,
+                  color: empty ? C.textLight : C.textMid,
+                  fontStyle: empty ? "italic" : "normal",
+                  flex: 1, minWidth: 0,
+                }}>
+                  {display}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : (() => {
+        const empty = isEmptyValue(value);
+        const display = empty ? "Not assessed this visit." : String(value);
+        return (
+          <div style={{
+            fontSize: 13, lineHeight: 1.6,
+            color: empty ? C.textLight : C.textMid,
+            fontStyle: empty ? "italic" : "normal",
+          }}>
+            {display}
+          </div>
+        );
+      })()}
+    </div>
+  );
+}
+
+function buildPlainTextFromNoteData(noteData) {
+  if (!noteData || typeof noteData !== "object") return "";
+  const lines = [];
+  for (const [key, value] of Object.entries(noteData)) {
+    lines.push(formatLabel(key, SECTION_LABELS).toUpperCase());
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      for (const [subKey, subValue] of Object.entries(value)) {
+        const text = isEmptyValue(subValue) ? "Not assessed this visit." : String(subValue);
+        lines.push(`  ${formatLabel(subKey, SUB_LABELS)}: ${text}`);
+      }
+    } else {
+      lines.push(isEmptyValue(value) ? "Not assessed this visit." : String(value));
+    }
+    lines.push("");
+  }
+  return lines.join("\n").trim();
+}
+
+function getNotePlainText(note) {
+  if (!note) return "";
+  if (note.noteText) return note.noteText;
+  if (note.noteData) return buildPlainTextFromNoteData(note.noteData);
+  return note.soapNote || "";
+}
+
+function CopyNoteButton({ text, style }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef(null);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+  const onClick = async () => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch { /* noop */ }
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button onClick={onClick} disabled={!text} style={{
+      display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+      background: copied ? C.greenLight : C.white,
+      color: copied ? "#065f46" : C.text,
+      border: `1px solid ${copied ? C.greenBorder : C.border}`,
+      borderRadius: 8, padding: "8px 14px",
+      fontSize: 13, fontWeight: 600, fontFamily: font.body,
+      cursor: text ? "pointer" : "not-allowed",
+      transition: "all 0.15s ease",
+      ...style,
+    }}>
+      {copied ? "Copied ✓" : "📋 Copy Note"}
+    </button>
+  );
+}
+
 function Card({ children, style }) {
   return (
     <div style={{ background: C.white, borderRadius: 16, border: `1px solid ${C.border}`, boxShadow: C.shadow, ...style }}>
@@ -474,10 +663,11 @@ function App() {
   const [appState, setAppState] = useState("idle");
   const [selectedMode, setSelectedMode] = useState(null);
   const [transcript, setTranscript] = useState("");
-  const [soapNote, setSoapNote] = useState(null);
+  const [currentNote, setCurrentNote] = useState(null);
   const [error, setError] = useState("");
   const [notes, setNotes] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [expandedNoteId, setExpandedNoteId] = useState(null);
   const [timedOut, setTimedOut] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
 
@@ -514,7 +704,7 @@ function App() {
       setTimedOut(true);
       setAppState("idle");
       setTranscript("");
-      setSoapNote(null);
+      setCurrentNote(null);
       setError("");
       setShowHistory(false);
       setSelectedMode(null);
@@ -538,7 +728,7 @@ function App() {
 
   const startRecording = async () => {
     setError("");
-    setSoapNote(null);
+    setCurrentNote(null);
     setTranscript("");
     setRecordingSeconds(0);
     recordingSecondsRef.current = 0;
@@ -633,7 +823,7 @@ function App() {
         { transcript: transcriptText, nurseId: nurseUsername, mode: selectedMode, patient: {} },
         { headers: authHeaders() }
       );
-      setSoapNote(generateRes.data);
+      setCurrentNote(generateRes.data);
       setAppState("done");
 
     } catch (err) {
@@ -656,10 +846,11 @@ function App() {
   const reset = () => {
     setAppState("idle");
     setTranscript("");
-    setSoapNote(null);
+    setCurrentNote(null);
     setError("");
     setShowHistory(false);
     setNotes([]);
+    setExpandedNoteId(null);
     setTimedOut(false);
     setSelectedMode(null);
     setRecordingSeconds(0);
@@ -763,7 +954,7 @@ function App() {
                   </div>
                 </Card>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                  {["HIPAA-eligible", "Audio deleted in 24hrs", "Encrypted at rest"].map((t) => (
+                  {["HIPAA-eligible", "Audio deleted in 48hrs", "Encrypted at rest"].map((t) => (
                     <span key={t} style={{
                       fontSize: 11, color: C.textLight, background: C.white,
                       border: `1px solid ${C.border}`, borderRadius: 20, padding: "3px 10px",
@@ -794,7 +985,7 @@ function App() {
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 24 }}>
                     {[
-                      ["🗑", "Audio deleted automatically within 24 hours"],
+                      ["🗑", "Audio deleted automatically within 48 hours"],
                       ["📋", "Only the structured note is saved to your record"],
                       ["🏥", "Runs on HIPAA-eligible AWS infrastructure"],
                       ["🔐", "All data encrypted at rest and in transit"],
@@ -988,30 +1179,31 @@ function App() {
               </Card>
             )}
 
-            {soapNote && (
+            {currentNote && (
               <Card style={{ padding: 20, marginTop: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
                   <div>
                     <h3 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>Assessment Note — Draft</h3>
-                    {soapNote.mode && (
+                    {currentNote.mode && (
                       <span style={{ fontSize: 12, color: C.textMuted }}>
-                        {MODES.find((m) => m.id === soapNote.mode)?.icon}{" "}
-                        {MODES.find((m) => m.id === soapNote.mode)?.label}
+                        {MODES.find((m) => m.id === currentNote.mode)?.icon}{" "}
+                        {MODES.find((m) => m.id === currentNote.mode)?.label}
                       </span>
                     )}
                   </div>
                   <Badge color="amber">Draft</Badge>
                 </div>
-                <div style={{ background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 10, padding: 16, marginBottom: 14 }}>
-                  <pre style={{ whiteSpace: "pre-wrap", fontFamily: font.body, fontSize: 13, color: C.textMid, margin: 0, lineHeight: 1.8 }}>
-                    {soapNote.soapNote}
-                  </pre>
+                <div style={{ marginBottom: 14 }}>
+                  <NoteView noteData={currentNote.noteData} fallbackText={currentNote.noteText || currentNote.soapNote} />
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+                  <CopyNoteButton text={getNotePlainText(currentNote)} />
                 </div>
                 <div style={{ background: C.amberLight, border: `1px solid ${C.amberBorder}`, borderRadius: 8, padding: "10px 14px", fontSize: 12, color: C.amber, marginBottom: 10 }}>
                   ⚠ AI-generated draft. Review, then copy into your EHR (Epic/Cerner). Notes are purged after 48 hours.
                 </div>
                 <div style={{ fontSize: 11, color: C.textLight }}>
-                  Note ID: {soapNote.noteId} · {new Date(soapNote.timestamp).toLocaleString()}
+                  Note ID: {currentNote.noteId} · {new Date(currentNote.timestamp).toLocaleString()}
                 </div>
               </Card>
             )}
@@ -1027,29 +1219,58 @@ function App() {
               <Card style={{ padding: 20, marginTop: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
                   <h3 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Note History</h3>
-                  <GhostBtn onClick={() => setShowHistory(false)} style={{ padding: "6px 12px", fontSize: 12 }}>Close</GhostBtn>
+                  <GhostBtn onClick={() => { setShowHistory(false); setExpandedNoteId(null); }} style={{ padding: "6px 12px", fontSize: 12 }}>Close</GhostBtn>
                 </div>
                 {notes.length === 0 ? (
                   <p style={{ fontSize: 13, color: C.textLight, textAlign: "center", padding: "20px 0" }}>No saved notes yet.</p>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    {notes.map((note) => (
-                      <div key={note.noteId} style={{ background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 14px" }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                          <span style={{ fontSize: 13, fontWeight: 600, color: C.text }}>
-                            {MODES.find((m) => m.id === note.mode)?.icon || "📋"}{" "}
-                            {MODES.find((m) => m.id === note.mode)?.label || "Assessment"}
-                          </span>
-                          <Badge color="teal">{note.status}</Badge>
+                    {notes.map((note) => {
+                      const expanded = expandedNoteId === note.noteId;
+                      const toggle = () => setExpandedNoteId(expanded ? null : note.noteId);
+                      return (
+                        <div key={note.noteId} style={{ background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 10 }}>
+                          <button
+                            onClick={toggle}
+                            aria-expanded={expanded}
+                            style={{
+                              width: "100%", background: "transparent", border: "none",
+                              padding: "12px 14px", textAlign: "left", cursor: "pointer",
+                              fontFamily: font.body, display: "block",
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: C.text }}>
+                                <span style={{ fontSize: 10, color: C.textLight, width: 10, display: "inline-block" }}>
+                                  {expanded ? "▼" : "▶"}
+                                </span>
+                                {MODES.find((m) => m.id === note.mode)?.icon || "📋"}{" "}
+                                {MODES.find((m) => m.id === note.mode)?.label || "Assessment"}
+                              </span>
+                              <Badge color="teal">{note.status}</Badge>
+                            </div>
+                            <div style={{ fontSize: 12, color: C.textLight, marginBottom: expanded ? 0 : 6, paddingLeft: 18 }}>
+                              {new Date(note.timestamp).toLocaleString()}
+                            </div>
+                            {!expanded && (
+                              <p style={{ fontSize: 12, color: C.textMuted, margin: 0, paddingLeft: 18, lineHeight: 1.5 }}>
+                                {note.transcript?.slice(0, 120)}{note.transcript?.length > 120 ? "…" : ""}
+                              </p>
+                            )}
+                          </button>
+                          {expanded && (
+                            <div style={{ padding: "0 14px 14px", borderTop: `1px solid ${C.border}`, marginTop: 2 }}>
+                              <div style={{ margin: "14px 0" }}>
+                                <NoteView noteData={note.noteData} fallbackText={note.noteText || note.soapNote} />
+                              </div>
+                              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                                <CopyNoteButton text={getNotePlainText(note)} />
+                              </div>
+                            </div>
+                          )}
                         </div>
-                        <div style={{ fontSize: 12, color: C.textLight, marginBottom: 6 }}>
-                          {new Date(note.timestamp).toLocaleString()}
-                        </div>
-                        <p style={{ fontSize: 12, color: C.textMuted, margin: 0, lineHeight: 1.5 }}>
-                          {note.transcript?.slice(0, 120)}…
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </Card>
