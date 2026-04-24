@@ -481,7 +481,7 @@ function Security() {
           maxWidth: 680, margin: "0 auto 50px",
         }}>
           ChartBuddy is built on HIPAA-eligible AWS infrastructure with encryption at rest and in transit.
-          Audio recordings are automatically deleted within 24 hours — only the structured note is retained.
+          Audio recordings and generated notes are automatically purged within 24 hours — ChartBuddy is a staging buffer for your EHR, not a system of record.
         </p>
 
         <div style={{
