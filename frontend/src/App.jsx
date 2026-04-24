@@ -94,8 +94,9 @@ function PrimaryBtn({ children, onClick, disabled, fullWidth, style }) {
     <button onClick={onClick} disabled={disabled} style={{
       display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
       width: fullWidth ? "100%" : "auto",
-      background: disabled ? C.tealLight : C.teal,
-      color: disabled ? C.tealBorder : C.white,
+      background: C.teal,
+      color: C.white,
+      opacity: disabled ? 0.55 : 1,
       border: "none", borderRadius: 10, padding: "14px 28px",
       fontSize: 15, fontWeight: 600, fontFamily: font.body,
       cursor: disabled ? "not-allowed" : "pointer",
@@ -400,6 +401,18 @@ function LoginScreen({ onLogin }) {
               <PrimaryBtn onClick={handleLoginRaw} disabled={loading || !username || !password} fullWidth>
                 {loading ? "Signing in…" : "Sign In →"}
               </PrimaryBtn>
+              <button
+                type="button"
+                onClick={() => alert("Contact your administrator to reset your password.")}
+                style={{
+                  background: "transparent", border: "none", padding: 0,
+                  color: C.teal, fontSize: 13, fontWeight: 500, fontFamily: font.body,
+                  cursor: "pointer", textAlign: "center", alignSelf: "center",
+                  marginTop: -8,
+                }}
+              >
+                Forgot password?
+              </button>
               <p style={{ textAlign: "center", fontSize: 13, color: C.textMuted, margin: 0 }}>
                 New clinic?{" "}
                 <a href="/signup" style={{ color: C.teal, textDecoration: "none", fontWeight: 600 }}>
@@ -646,6 +659,7 @@ function App() {
     setSoapNote(null);
     setError("");
     setShowHistory(false);
+    setNotes([]);
     setTimedOut(false);
     setSelectedMode(null);
     setRecordingSeconds(0);
@@ -978,7 +992,7 @@ function App() {
               <Card style={{ padding: 20, marginTop: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
                   <div>
-                    <h3 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>Clinical Note — Draft</h3>
+                    <h3 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>Assessment Note — Draft</h3>
                     {soapNote.mode && (
                       <span style={{ fontSize: 12, color: C.textMuted }}>
                         {MODES.find((m) => m.id === soapNote.mode)?.icon}{" "}
