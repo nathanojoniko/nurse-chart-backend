@@ -154,7 +154,7 @@ function Hero() {
             fontSize: 18, lineHeight: 1.6, color: "rgba(255,255,255,0.7)",
             margin: "0 0 36px", maxWidth: 560,
           }}>
-            ChartBuddy listens to patient encounters and generates structured SOAP notes
+            ChartBuddy listens to patient encounters and generates structured assessment notes
             in seconds. Spend less time charting, more time with patients.
           </p>
 
@@ -314,7 +314,7 @@ function Features() {
     },
     {
       icon: "🧠",
-      title: "AI-generated SOAP notes",
+      title: "AI-generated assessment notes",
       desc: "Structured clinical notes in seconds. Rounding, medication administration, or procedures — all supported.",
     },
     {
@@ -395,7 +395,7 @@ function HowItWorks() {
   const steps = [
     { n: "01", title: "Record the encounter", desc: "Tap record and talk to your patient naturally. No scripts, no templates." },
     { n: "02", title: "ChartBuddy transcribes", desc: "Conversation is diarized in seconds — nurse and patient speech neatly separated." },
-    { n: "03", title: "Review your note", desc: "A clean, structured SOAP note is generated. Review, edit, and sign off." },
+    { n: "03", title: "Review your note", desc: "A clean, structured assessment note is generated. Review, edit, and sign off." },
   ];
 
   return (
