@@ -511,7 +511,22 @@ def handler(event, context):
                 IndexName='nurseId-noteId-index',
                 KeyConditionExpression=boto3.dynamodb.conditions.Key('nurseId').eq(nurse_id)
             )
-            items = [i for i in response.get('Items', []) if i.get('orgId') == org_id]
+            raw_items = [i for i in response.get('Items', []) if i.get('orgId') == org_id]
+
+            # One-time migration: purge legacy SOAP-format notes as nurses load
+            # their history. The current prompt generates nursing-assessment
+            # sections; any note still containing "Subjective" or "Objective"
+            # predates the rewrite.
+            items = []
+            for item in raw_items:
+                note_text = item.get('soapNote') or ''
+                if 'Subjective' in note_text or 'Objective' in note_text:
+                    try:
+                        table.delete_item(Key={'orgId': item['orgId'], 'noteId': item['noteId']})
+                    except Exception as e:
+                        logger.warning('notes.legacy_purge_failed: %s: %s', type(e).__name__, str(e))
+                    continue
+                items.append(item)
         except Exception as e:
             # A nurse with no notes yet should see an empty list, not an error.
             logger.warning('notes.query_failed: %s: %s', type(e).__name__, str(e))

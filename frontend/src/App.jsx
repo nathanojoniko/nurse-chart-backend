@@ -672,7 +672,7 @@ function App() {
   const processingSteps = {
     uploading:    { label: "Uploading audio securely…",         pct: 25 },
     transcribing: { label: "Transcribing conversation…",        pct: 60 },
-    generating:   { label: "Generating clinical note with AI…", pct: 85 },
+    generating:   { label: "Generating assessment note…", pct: 85 },
     processing:   { label: "Processing…",                       pct: 10 },
   };
 
