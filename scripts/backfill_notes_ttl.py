@@ -24,8 +24,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--table', default='nurse-chart-notes-dev')
     parser.add_argument('--region', default='us-east-1')
-    parser.add_argument('--hours', type=int, default=24,
-                        help='Hours from now until items expire (default: 24)')
+    parser.add_argument('--hours', type=int, default=48,
+                        help='Hours from now until items expire (default: 48)')
     parser.add_argument('--dry-run', action='store_true',
                         help='Report what would change without writing')
     args = parser.parse_args()

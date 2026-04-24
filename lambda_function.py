@@ -491,11 +491,12 @@ def handler(event, context):
 
         table = dynamodb.Table(NOTES_TABLE)
         # Notes are a transient staging buffer — nurses copy them into the
-        # real EHR (Epic/Cerner). DynamoDB TTL purges the item ~24h after
-        # this timestamp (actual delete is eventually consistent, up to 48h).
+        # real EHR (Epic/Cerner). DynamoDB TTL purges the item ~48h after
+        # this timestamp (actual delete is eventually consistent, up to 48h
+        # after the ttl, so real-world deletion lands between 48h and ~96h).
         # Org records use noteId='ORG_RECORD' and are written without ttl,
         # so they are not affected.
-        ttl_epoch = int(datetime.now(timezone.utc).timestamp()) + 86400
+        ttl_epoch = int(datetime.now(timezone.utc).timestamp()) + 172800
         item = {
             'orgId': org_id,
             'noteId': str(uuid.uuid4()),
