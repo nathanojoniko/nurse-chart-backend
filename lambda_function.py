@@ -616,6 +616,7 @@ def handler(event, context):
                         logger.warning('notes.legacy_purge_failed: %s: %s', type(e).__name__, str(e))
                     continue
                 items.append(item)
+            items.sort(key=lambda i: i.get('timestamp', ''), reverse=True)
         except Exception as e:
             # A nurse with no notes yet should see an empty list, not an error.
             logger.warning('notes.query_failed: %s: %s', type(e).__name__, str(e))
