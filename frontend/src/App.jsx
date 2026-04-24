@@ -1008,7 +1008,7 @@ function App() {
                   </pre>
                 </div>
                 <div style={{ background: C.amberLight, border: `1px solid ${C.amberBorder}`, borderRadius: 8, padding: "10px 14px", fontSize: 12, color: C.amber, marginBottom: 10 }}>
-                  ⚠ AI-generated draft. Review, then copy into your EHR (Epic/Cerner). Notes are purged after 24 hours.
+                  ⚠ AI-generated draft. Review, then copy into your EHR (Epic/Cerner). Notes are purged after 48 hours.
                 </div>
                 <div style={{ fontSize: 11, color: C.textLight }}>
                   Note ID: {soapNote.noteId} · {new Date(soapNote.timestamp).toLocaleString()}
