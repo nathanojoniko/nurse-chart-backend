@@ -259,7 +259,7 @@ export default function Signup() {
         {/* Footer */}
         <div style={{ textAlign: "center", marginTop: 24 }}>
           <p style={{ fontSize: 12, color: "rgba(255,255,255,0.3)", margin: 0 }}>
-            🔒 HIPAA-eligible AWS infrastructure · Encrypted at rest · Audio deleted in 24hrs
+            🔒 HIPAA-eligible AWS infrastructure · Encrypted at rest · Audio deleted in 48hrs
           </p>
         </div>
 

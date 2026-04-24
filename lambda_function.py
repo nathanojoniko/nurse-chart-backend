@@ -119,9 +119,92 @@ def tenant_scope(org_id, nurse_id):
 ANTI_HALLUCINATION = """
 CRITICAL: Only document information explicitly stated in the conversation.
 Do not infer, assume, or fabricate any clinical details.
-If a section has no information from the conversation, write exactly: 'Not documented.'
+If a section has no information from the conversation, use exactly the string "Not assessed this visit."
 Never fill in plausible-sounding details that were not explicitly mentioned.
 """
+
+JSON_RULES = """
+Output rules — read carefully:
+- Return ONLY valid JSON matching the exact shape below.
+- No markdown. No backticks. No code fences. No preamble. No explanation. No trailing text.
+- Every field must be present.
+- For any field with no information from the conversation, use exactly the string "Not assessed this visit."
+- Use plain strings for all string fields (no bullets, no section headers).
+"""
+
+ROUNDING_SHAPE = """{
+  "chiefComplaint": "",
+  "neurological": "",
+  "respiratory": "",
+  "cardiovascular": "",
+  "gastrointestinal": "",
+  "genitourinary": "",
+  "integumentary": "",
+  "musculoskeletal": "",
+  "painAssessment": {
+    "location": "",
+    "scale": "",
+    "character": "",
+    "aggravating": "",
+    "relieving": ""
+  },
+  "psychosocial": "",
+  "patientEducation": "",
+  "plan": ""
+}"""
+
+MEDICATION_SHAPE = """{
+  "medicationAdministered": "",
+  "preAdministrationAssessment": "",
+  "patientResponse": "",
+  "patientEducation": "",
+  "nurseSignature": ""
+}"""
+
+PROCEDURE_SHAPE = """{
+  "procedure": "",
+  "indication": "",
+  "consent": "",
+  "procedureDetails": "",
+  "specimenResults": "",
+  "patientTolerance": "",
+  "postProcedureAssessment": "",
+  "nurseSignature": ""
+}"""
+
+SECTION_LABELS = {
+    'chiefComplaint': 'CHIEF COMPLAINT',
+    'neurological': 'NEUROLOGICAL',
+    'respiratory': 'RESPIRATORY',
+    'cardiovascular': 'CARDIOVASCULAR',
+    'gastrointestinal': 'GASTROINTESTINAL',
+    'genitourinary': 'GENITOURINARY',
+    'integumentary': 'INTEGUMENTARY',
+    'musculoskeletal': 'MUSCULOSKELETAL',
+    'painAssessment': 'PAIN ASSESSMENT',
+    'psychosocial': 'PSYCHOSOCIAL / BEHAVIORAL',
+    'patientEducation': 'PATIENT EDUCATION',
+    'plan': 'PLAN / FOLLOW-UP',
+    'medicationAdministered': 'MEDICATION ADMINISTERED',
+    'preAdministrationAssessment': 'PRE-ADMINISTRATION ASSESSMENT',
+    'patientResponse': 'PATIENT RESPONSE',
+    'nurseSignature': 'NURSE SIGNATURE',
+    'procedure': 'PROCEDURE',
+    'indication': 'INDICATION',
+    'consent': 'CONSENT',
+    'procedureDetails': 'PROCEDURE DETAILS',
+    'specimenResults': 'SPECIMEN / RESULTS',
+    'patientTolerance': 'PATIENT TOLERANCE',
+    'postProcedureAssessment': 'POST-PROCEDURE ASSESSMENT',
+}
+
+SUB_LABELS = {
+    'location': 'Location',
+    'scale': 'Scale',
+    'character': 'Character',
+    'aggravating': 'Aggravating factors',
+    'relieving': 'Relieving factors',
+}
 
 
 def build_prompt(transcript, mode):
@@ -129,49 +212,27 @@ def build_prompt(transcript, mode):
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation between a nurse and patient during a rounding assessment.
 Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information and convert it into a structured head-to-toe nursing assessment note.
+Extract only clinically relevant information and produce a structured head-to-toe nursing assessment.
 {ANTI_HALLUCINATION}
-Use these clearly labeled sections, in this order:
+{JSON_RULES}
+Shape:
+{ROUNDING_SHAPE}
 
-CHIEF COMPLAINT / REASON FOR VISIT:
-Document the patient's stated reason for the encounter in their own words when possible.
+Field guidance:
+- chiefComplaint: patient's stated reason for the encounter, in their own words when possible.
+- neurological: level of consciousness, orientation, speech, motor/sensory findings, neuro symptoms.
+- respiratory: breathing pattern, cough, shortness of breath, oxygen use, respiratory findings.
+- cardiovascular: chest pain, palpitations, edema, pulses, cardiac findings.
+- gastrointestinal: appetite, nausea/vomiting, bowel habits, abdominal pain, GI findings.
+- genitourinary: urinary output, continence, urgency, dysuria, GU findings.
+- integumentary: skin condition, wounds, incisions, drainage, rashes, edema.
+- musculoskeletal: mobility, gait, strength, range of motion, falls, MSK findings.
+- painAssessment.location / scale (0-10) / character (sharp, dull, throbbing, etc.) / aggravating / relieving.
+- psychosocial: mood, affect, anxiety, coping, support system, behavioral findings.
+- patientEducation: teaching the nurse delivered during the encounter.
+- plan: nursing interventions planned, referrals, follow-up actions.
 
-NEUROLOGICAL:
-Document level of consciousness, orientation, speech, motor/sensory findings, and any neuro symptoms discussed.
-
-RESPIRATORY:
-Document breathing pattern, cough, shortness of breath, oxygen use, and any respiratory findings discussed.
-
-CARDIOVASCULAR:
-Document chest pain, palpitations, edema, pulses, and any cardiac findings discussed.
-
-GASTROINTESTINAL:
-Document appetite, nausea/vomiting, bowel habits, abdominal pain, and any GI findings discussed.
-
-GENITOURINARY:
-Document urinary output, continence, urgency, dysuria, and any GU findings discussed.
-
-INTEGUMENTARY:
-Document skin condition, wounds, incisions, drainage, rashes, and edema discussed.
-
-MUSCULOSKELETAL:
-Document mobility, gait, strength, range of motion, falls, and any MSK findings discussed.
-
-PAIN ASSESSMENT:
-Document pain location, numeric scale (0-10), character (sharp, dull, throbbing, etc.), and aggravating/relieving factors.
-
-PSYCHOSOCIAL / BEHAVIORAL:
-Document mood, affect, anxiety, coping, support system, and any behavioral findings discussed.
-
-PATIENT EDUCATION PROVIDED:
-Document any teaching the nurse delivered during the encounter.
-
-PLAN / FOLLOW-UP:
-Document nursing interventions planned, referrals, and follow-up actions.
-
-Use standard nursing language. If a section has no documented findings from the conversation, write exactly: 'Not assessed this visit.'
-Do not invent findings. Extract only from the conversation transcript.
-Ignore greetings, small talk, and non-clinical exchanges.
+Use standard nursing language. Ignore greetings, small talk, and non-clinical exchanges.
 
 Conversation:
 {transcript}"""
@@ -180,28 +241,20 @@ Conversation:
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation during a medication administration encounter.
 Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information and convert it into a structured medication administration note.
+Extract only clinically relevant information and produce a structured medication administration note.
 {ANTI_HALLUCINATION}
-Use these clearly labeled sections:
+{JSON_RULES}
+Shape:
+{MEDICATION_SHAPE}
 
-MEDICATION ADMINISTERED:
-List each medication with: name, dose, route, time, and indication if mentioned.
+Field guidance:
+- medicationAdministered: each medication with name, dose, route, time, and indication if mentioned.
+- preAdministrationAssessment: allergies verified, vital signs checked, patient identity confirmed, relevant lab values.
+- patientResponse: how the patient tolerated the medication, any reactions, complaints, or observations after administration.
+- patientEducation: teaching about the medication — purpose, side effects, what to report.
+- nurseSignature: "Administered by: [nurse to complete] — Date/Time: [nurse to complete]"
 
-PRE-ADMINISTRATION ASSESSMENT:
-Document any allergies verified, vital signs checked, patient identity confirmed (two identifiers), and relevant lab values discussed.
-
-PATIENT RESPONSE:
-Document how the patient tolerated the medication, any immediate reactions, complaints, or observations noted after administration.
-
-PATIENT EDUCATION:
-Document any teaching provided about the medication — purpose, side effects, what to report.
-
-NURSE SIGNATURE LINE:
-Administered by: [nurse to complete]
-Date/Time: [nurse to complete]
-
-Use standard nursing/MAR language. If information for a section is not present, write 'Not documented.'
-Ignore greetings, small talk, and non-clinical exchanges.
+Use standard nursing/MAR language. Ignore greetings, small talk, and non-clinical exchanges.
 
 Conversation:
 {transcript}"""
@@ -210,37 +263,23 @@ Conversation:
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation during a clinical procedure or lab draw.
 Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information and convert it into a structured procedure note.
+Extract only clinically relevant information and produce a structured procedure note.
 {ANTI_HALLUCINATION}
-Use these clearly labeled sections:
+{JSON_RULES}
+Shape:
+{PROCEDURE_SHAPE}
 
-PROCEDURE:
-Document the name of the procedure or lab draw performed.
+Field guidance:
+- procedure: name of the procedure or lab draw performed.
+- indication: clinical reason the procedure was performed.
+- consent: whether verbal or written consent was obtained and any relevant discussion.
+- procedureDetails: steps, equipment, site, number of attempts, complications or difficulties.
+- specimenResults: specimens collected, labs drawn, or immediate results.
+- patientTolerance: pain level, cooperation, adverse reactions.
+- postProcedureAssessment: patient's condition after the procedure, instructions, follow-up plan.
+- nurseSignature: "Performed by: [nurse to complete] — Date/Time: [nurse to complete]"
 
-INDICATION:
-Document the clinical reason the procedure was performed.
-
-CONSENT:
-Document whether verbal or written consent was obtained and any relevant discussion.
-
-PROCEDURE DETAILS:
-Document the steps performed, equipment used, site if applicable, number of attempts, and any complications or difficulties encountered.
-
-SPECIMEN / RESULTS:
-Document any specimens collected, labs drawn, or immediate results if available.
-
-PATIENT TOLERANCE:
-Document how the patient tolerated the procedure — pain level, cooperation, adverse reactions.
-
-POST-PROCEDURE ASSESSMENT:
-Document the patient's condition after the procedure, any instructions given, and follow-up plan.
-
-NURSE SIGNATURE LINE:
-Performed by: [nurse to complete]
-Date/Time: [nurse to complete]
-
-Use standard nursing language. If information for a section is not present, write 'Not documented.'
-Ignore greetings, small talk, and non-clinical exchanges.
+Use standard nursing language. Ignore greetings, small talk, and non-clinical exchanges.
 
 Conversation:
 {transcript}"""
@@ -249,15 +288,44 @@ Conversation:
         return f"""You are a clinical documentation assistant for nurses.
 The following is a recorded conversation between a nurse and patient.
 Speakers are labeled as Nurse and Patient.
-Extract only the clinically relevant information and convert it into a structured nursing assessment note.
+Extract only clinically relevant information and produce a structured rounding assessment.
 {ANTI_HALLUCINATION}
-Use standard nursing language with clearly labeled sections appropriate to the encounter.
-If a section has no documented findings from the conversation, write exactly: 'Not assessed this visit.'
-Do not invent findings. Extract only from the conversation transcript.
-Ignore greetings, small talk, and non-clinical exchanges.
+{JSON_RULES}
+Shape:
+{ROUNDING_SHAPE}
 
 Conversation:
 {transcript}"""
+
+
+def extract_json_object(text):
+    """Extract a JSON object from model output, tolerating code fences or preamble."""
+    if not text:
+        raise ValueError('empty response')
+    s = text.strip()
+    start = s.find('{')
+    end = s.rfind('}')
+    if start < 0 or end <= start:
+        raise ValueError('no JSON object found')
+    return json.loads(s[start:end + 1])
+
+
+def note_data_to_text(note_data):
+    """Flatten a noteData dict into a plain-text version for clipboard/display."""
+    lines = []
+    for key, value in note_data.items():
+        label = SECTION_LABELS.get(key, key)
+        lines.append(label)
+        if isinstance(value, dict):
+            for sub_key, sub_value in value.items():
+                sub_label = SUB_LABELS.get(sub_key, sub_key)
+                text_value = str(sub_value).strip() if sub_value else ''
+                lines.append(f"  {sub_label}: {text_value or 'Not assessed this visit.'}")
+        else:
+            text_value = str(value).strip() if value else ''
+            lines.append(text_value or 'Not assessed this visit.')
+        lines.append('')
+    return '\n'.join(lines).strip()
 
 
 def parse_transcript(data):
@@ -482,12 +550,24 @@ def handler(event, context):
             modelId='amazon.nova-micro-v1:0',
             body=json.dumps({
                 "messages": [{"role": "user", "content": [{"text": prompt}]}],
-                "inferenceConfig": {"maxTokens": 1024}
+                "inferenceConfig": {"maxTokens": 2048}
             }),
             contentType='application/json'
         )
         response_body = json.loads(response['body'].read())
-        note_text = response_body['output']['message']['content'][0]['text']
+        raw_text = response_body['output']['message']['content'][0]['text']
+
+        try:
+            note_data = extract_json_object(raw_text)
+        except (json.JSONDecodeError, ValueError) as e:
+            logger.error('generate.json_parse_failed: %s: %s | raw=%r', type(e).__name__, str(e), raw_text[:500])
+            return respond(502, {'error': 'Note generation failed. Please try again.'}, event)
+
+        if not isinstance(note_data, dict):
+            logger.error('generate.note_data_not_object: type=%s', type(note_data).__name__)
+            return respond(502, {'error': 'Note generation failed. Please try again.'}, event)
+
+        note_text = note_data_to_text(note_data)
 
         table = dynamodb.Table(NOTES_TABLE)
         # Notes are a transient staging buffer — nurses copy them into the
@@ -503,7 +583,8 @@ def handler(event, context):
             'nurseId': nurse_id,
             'timestamp': now_iso(),
             'transcript': transcript,
-            'soapNote': note_text,
+            'noteData': note_data,
+            'noteText': note_text,
             'mode': mode,
             'status': 'draft',
             'patient': patient,
@@ -527,8 +608,8 @@ def handler(event, context):
             # predates the rewrite.
             items = []
             for item in raw_items:
-                note_text = item.get('soapNote') or ''
-                if 'Subjective' in note_text or 'Objective' in note_text:
+                legacy_text = item.get('soapNote') or ''
+                if 'Subjective' in legacy_text or 'Objective' in legacy_text:
                     try:
                         table.delete_item(Key={'orgId': item['orgId'], 'noteId': item['noteId']})
                     except Exception as e:
