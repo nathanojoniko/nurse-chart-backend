@@ -85,8 +85,6 @@ def get_identity(event):
         logger.warning('auth.invalid_token: %s', str(e))
         return None, None, False
     except Exception as e:
-        # Unexpected failure (network, missing dependency, JWKS fetch, etc.)
-        # Log type and message so we can diagnose without leaking token contents.
         logger.error('auth.verify_failed: %s: %s', type(e).__name__, str(e))
         return None, None, False
 
@@ -329,25 +327,30 @@ def note_data_to_text(note_data):
 
 
 def parse_transcript(data):
+    """
+    Build a speaker-labeled transcript from AWS Transcribe output.
+
+    Speaker identification strategy (two signals, in priority order):
+
+    1. QUESTION SIGNAL — whoever asks the first question in the opening
+       segments is the nurse. Clinical encounters always begin with the
+       nurse asking for name/DOB confirmation before the patient speaks
+       at length. A '?' in the reconstructed segment text is a strong,
+       reliable signal that survives verbose patient openings.
+
+    2. TIME-DOMINANCE FALLBACK — if no question mark is found in the
+       first 6 segments, fall back to whoever spoke the most in the
+       first 60 seconds. This handles edge cases (very short recordings,
+       no question punctuation detected by Transcribe).
+    """
     items = data['results']['items']
     segments = data['results'].get('speaker_labels', {}).get('segments', [])
 
-    # Identify the nurse dynamically: whoever talks more in the first 60s
-    # of the encounter. In a real assessment the nurse dominates the opening
-    # (history-taking, orientation) while the patient answers in short bursts.
-    speaker_time = {}
-    for seg in segments:
-        start = float(seg['start_time'])
-        end = float(seg['end_time'])
-        if start >= 60.0:
-            break
-        capped_end = min(end, 60.0)
-        duration = max(0.0, capped_end - start)
-        speaker_time[seg['speaker_label']] = speaker_time.get(seg['speaker_label'], 0.0) + duration
+    if not segments:
+        return ''
 
-    nurse_speaker = max(speaker_time, key=speaker_time.get) if speaker_time else 'spk_0'
-
-    labeled_lines = []
+    # Build word lists per segment
+    seg_entries = []
     for seg in segments:
         speaker = seg['speaker_label']
         start = float(seg['start_time'])
@@ -359,8 +362,72 @@ def parse_transcript(data):
             and start <= float(i.get('start_time', 0)) <= end
         ]
         if words:
-            label = 'Nurse' if speaker == nurse_speaker else 'Patient'
-            labeled_lines.append(f"{label}: {' '.join(words)}")
+            seg_entries.append({
+                'speaker': speaker,
+                'start': start,
+                'end': end,
+                'words': words,
+            })
+
+    if not seg_entries:
+        return ''
+
+    def segment_text_with_punctuation(entry):
+        """
+        Reconstruct the full text of a segment including punctuation marks.
+        AWS Transcribe emits punctuation as separate items with no start_time;
+        they attach to the preceding pronunciation token in item order.
+        We build a combined token list ordered by item position.
+        """
+        start = entry['start']
+        end = entry['end']
+        # Collect (item_index, type, content) for pronunciation tokens in
+        # this segment, then walk forward to attach any punctuation that
+        # immediately follows each one.
+        tokens = []
+        in_segment = False
+        for idx, i in enumerate(items):
+            if i.get('type') == 'pronunciation':
+                t = float(i.get('start_time', -1))
+                if start <= t <= end:
+                    in_segment = True
+                    tokens.append(i['alternatives'][0]['content'])
+                elif t > end and in_segment:
+                    break
+            elif i.get('type') == 'punctuation' and in_segment:
+                if tokens:
+                    tokens[-1] = tokens[-1] + i['alternatives'][0]['content']
+
+        return ' '.join(tokens)
+
+    # Signal 1: first question mark in opening segments → nurse
+    nurse_speaker = None
+    for entry in seg_entries[:6]:
+        text = segment_text_with_punctuation(entry)
+        if '?' in text:
+            nurse_speaker = entry['speaker']
+            logger.info('parse_transcript.nurse_by_question: speaker=%s text=%r', nurse_speaker, text[:80])
+            break
+
+    # Signal 2: time-dominance fallback
+    if nurse_speaker is None:
+        speaker_time = {}
+        for seg in segments:
+            start = float(seg['start_time'])
+            end = float(seg['end_time'])
+            if start >= 60.0:
+                break
+            capped_end = min(end, 60.0)
+            duration = max(0.0, capped_end - start)
+            speaker_time[seg['speaker_label']] = speaker_time.get(seg['speaker_label'], 0.0) + duration
+        nurse_speaker = max(speaker_time, key=speaker_time.get) if speaker_time else 'spk_0'
+        logger.info('parse_transcript.nurse_by_time: speaker=%s times=%s', nurse_speaker, speaker_time)
+
+    labeled_lines = []
+    for entry in seg_entries:
+        label = 'Nurse' if entry['speaker'] == nurse_speaker else 'Patient'
+        labeled_lines.append(f"{label}: {' '.join(entry['words'])}")
+
     return '\n'.join(labeled_lines)
 
 
@@ -515,7 +582,6 @@ def handler(event, context):
             try:
                 transcribe.delete_transcription_job(TranscriptionJobName=job_name)
             except Exception:
-                # Non-fatal: leaves the completed job behind for later GC.
                 pass
 
             if not transcript_text.strip():
@@ -570,12 +636,6 @@ def handler(event, context):
         note_text = note_data_to_text(note_data)
 
         table = dynamodb.Table(NOTES_TABLE)
-        # Notes are a transient staging buffer — nurses copy them into the
-        # real EHR (Epic/Cerner). DynamoDB TTL purges the item ~48h after
-        # this timestamp (actual delete is eventually consistent, up to 48h
-        # after the ttl, so real-world deletion lands between 48h and ~96h).
-        # Org records use noteId='ORG_RECORD' and are written without ttl,
-        # so they are not affected.
         ttl_epoch = int(datetime.now(timezone.utc).timestamp()) + 172800
         item = {
             'orgId': org_id,
@@ -602,10 +662,6 @@ def handler(event, context):
             )
             raw_items = [i for i in response.get('Items', []) if i.get('orgId') == org_id]
 
-            # One-time migration: purge legacy SOAP-format notes as nurses load
-            # their history. The current prompt generates nursing-assessment
-            # sections; any note still containing "Subjective" or "Objective"
-            # predates the rewrite.
             items = []
             for item in raw_items:
                 legacy_text = item.get('soapNote') or ''
@@ -617,7 +673,6 @@ def handler(event, context):
                     continue
                 items.append(item)
         except Exception as e:
-            # A nurse with no notes yet should see an empty list, not an error.
             logger.warning('notes.query_failed: %s: %s', type(e).__name__, str(e))
             items = []
         return respond(200, {'notes': items, 'count': len(items)}, event)
@@ -686,7 +741,6 @@ def handler(event, context):
 
         cognito_client = boto3.client('cognito-idp', region_name='us-east-1')
 
-        # Verify the target belongs to the admin's org before disabling.
         try:
             groups_resp = cognito_client.admin_list_groups_for_user(
                 UserPoolId=USER_POOL_ID,
