@@ -1147,7 +1147,7 @@ function App() {
                   <div style={{ height: "100%", width: `${processingSteps[appState]?.pct || 50}%`, background: C.teal, borderRadius: 4, transition: "width 0.5s ease" }} />
                 </div>
                 {appState === "transcribing" && (
-                  <p style={{ fontSize: 12, color: C.textLight, marginTop: 12 }}>This usually takes 20–40 seconds</p>
+                  <p style={{ fontSize: 12, color: C.textLight, marginTop: 12 }}>This usually takes about 60 seconds</p>
                 )}
                 <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
               </Card>
