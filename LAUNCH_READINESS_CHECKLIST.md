@@ -1,0 +1,140 @@
+# ChartBuddy Launch Readiness Checklist
+
+This checklist is based on the current `nurse-chart-backend` codebase and the current product direction.
+
+Current policy note:
+- Audio and generated notes are purged after `48 hours`.
+
+## 1. Product, Trust, and Go-To-Market
+
+- [ ] Align all product copy to the current `48 hours` purge policy.
+- [ ] Replace any outdated statements that mention `24 hours`.
+- [ ] Add real `Terms of Service` and `Privacy Policy` pages.
+- [ ] Add a public-facing security/compliance page with clear, accurate claims.
+- [ ] Define launch pricing, trial rules, support channel, and cancellation path.
+- [ ] Add contact/support details in the app and on the landing page.
+- [ ] Decide whether ChartBuddy is a staging tool only or a longer-lived system of record.
+
+## 2. Branding and Visual Polish
+
+- [ ] Replace the default Vite favicon and any leftover starter assets.
+- [ ] Create a consistent brand system for logo, iconography, colors, and typography.
+- [ ] Standardize spacing, button styles, cards, forms, and status messages.
+- [ ] Replace emoji-heavy UI in clinical workflows with a more polished icon system.
+- [ ] Refine the in-app experience so it feels as polished as the landing page.
+- [ ] Add empty states, success states, and error states that feel intentional.
+- [ ] Review mobile responsiveness across landing, signup, login, and charting flows.
+
+## 3. Compliance and Security
+
+- [ ] Confirm all HIPAA/security claims are accurate and supportable.
+- [ ] Move backend configuration to environment variables and/or AWS Parameter Store or Secrets Manager.
+- [ ] Remove committed environment files that should not live in Git.
+- [ ] Add a `.env.example` for safe frontend setup.
+- [ ] Make CORS use an explicit production allowlist.
+- [ ] Ensure all success and error responses include consistent CORS headers.
+- [ ] Configure API Gateway default `4xx` and `5xx` responses with CORS headers.
+- [ ] Add rate limiting and abuse protection for signup and other public endpoints.
+- [ ] Review IAM permissions and reduce to least privilege.
+- [ ] Add audit logging for signup, admin actions, note access, and user-management actions.
+- [ ] Verify S3 lifecycle and DynamoDB TTL actually enforce the `48 hours` policy.
+
+## 4. Backend Architecture and Reliability
+
+- [ ] Split `lambda_function.py` into smaller modules by concern.
+- [ ] Separate routing, auth, note generation, transcription, admin, and persistence logic.
+- [ ] Add explicit request validation for every route.
+- [ ] Add typed response helpers and consistent error handling.
+- [ ] Add structured logging with request IDs and route names.
+- [ ] Add defensive handling for Bedrock, Transcribe, S3, Cognito, and DynamoDB failures.
+- [ ] Add retry and timeout strategy where appropriate.
+- [ ] Remove hidden fallback behavior that can mask configuration mistakes.
+- [ ] Review whether long-running workflows should remain in one Lambda or move to a more explicit async orchestration model.
+
+## 5. Frontend Production Readiness
+
+- [ ] Replace path-based manual route switching with proper routing.
+- [ ] Break `frontend/src/App.jsx` into smaller components and custom hooks.
+- [ ] Centralize design tokens instead of repeating large inline style maps.
+- [ ] Add a consistent error boundary strategy.
+- [ ] Add resilient loading states for login, note history, note generation, and admin actions.
+- [ ] Validate that auth/session expiry handling is reliable and user-friendly.
+- [ ] Confirm that frontend requests always send the expected auth headers.
+- [ ] Add offline and network-failure messaging where appropriate.
+- [ ] Finish PWA installability only if it is part of the actual launch plan.
+
+## 6. Clinical Workflow Readiness
+
+- [ ] Refine prompts so notes sound like nurse documentation, not physician notes.
+- [ ] Add a head-to-toe assessment format that matches real nursing workflow.
+- [ ] Add separate optimized modes for rounding, medication administration, and procedures.
+- [ ] Add patient identity linkage for name/DOB or clinic-side patient reference.
+- [ ] Add duplicate detection for same patient and same shift.
+- [ ] Add a review workflow before copy/export to the EHR.
+- [ ] Review note formatting with pilot nurses and revise based on real use.
+- [ ] Decide how wound photos, intake forms, and objective data should fit into the workflow.
+
+## 7. Data Model and Persistence
+
+- [ ] Review the current DynamoDB schema for scalability and future reporting needs.
+- [ ] Add versioning or edit history for generated notes if needed.
+- [ ] Ensure tenant isolation is enforced everywhere, not just in happy paths.
+- [ ] Confirm indexes support expected query patterns at clinic scale.
+- [ ] Define data retention and purge behavior clearly for each data type.
+- [ ] Decide whether notes should ever persist longer than `48 hours`.
+
+## 8. Testing and Quality Gates
+
+- [ ] Add backend unit tests for auth, transcript parsing, note formatting, and route behavior.
+- [ ] Add frontend tests for login, recording flow, note history, and admin flows.
+- [ ] Add integration tests for critical API endpoints.
+- [ ] Add smoke tests for production-like deployment.
+- [ ] Run lint, test, and build checks in CI before deployment.
+- [ ] Protect `main` with required checks.
+- [ ] Stop deploying directly from unverified pushes to `main`.
+
+## 9. Observability and Operations
+
+- [ ] Add CloudWatch alarms for Lambda errors, API Gateway errors, latency, and throttling.
+- [ ] Add dashboards for request volume, failures, and note-generation timing.
+- [ ] Add monitoring for Bedrock and Transcribe failure rates.
+- [ ] Create an incident-response checklist for production issues.
+- [ ] Document how to inspect logs and recover from common failures.
+- [ ] Add basic analytics for conversion, activation, and feature usage if desired.
+
+## 10. Deployment and Environment Management
+
+- [ ] Create distinct dev, staging, and production environments.
+- [ ] Separate environment variables, Cognito config, and storage resources by environment.
+- [ ] Add a staging frontend URL and staging API URL.
+- [ ] Ensure production deploys are gated and reversible.
+- [ ] Add release notes or deployment summaries for each production push.
+
+## 11. Documentation
+
+- [ ] Expand the repo `README` with architecture, setup, deploy, and troubleshooting instructions.
+- [ ] Document required environment variables for frontend and backend.
+- [ ] Document the auth model and tenant model.
+- [ ] Document retention and purge behavior.
+- [ ] Document the note-generation pipeline end to end.
+- [ ] Add an onboarding guide for new contributors.
+
+## 12. Immediate High-Priority Fixes
+
+- [ ] Fix the production `View Note History` `502`/CORS issue.
+- [ ] Confirm `https://chart-buddy.com` is in the backend CORS allowlist.
+- [ ] Inspect CloudWatch logs for `/notes` failures.
+- [ ] Ensure API error responses return CORS headers.
+- [ ] Verify the deployed frontend and backend are using matching auth and API expectations.
+- [ ] Remove the unnecessary `nurseId` query parameter if the backend derives identity from the JWT.
+
+## Suggested First Wave
+
+If we want the best launch leverage quickly, do these first:
+
+- [ ] Fix `View Note History` production failure.
+- [ ] Clean up CORS and environment configuration.
+- [ ] Align all retention/security copy to the `48 hours` policy.
+- [ ] Add legal pages and support/contact details.
+- [ ] Add CI checks before deploy.
+- [ ] Refactor the most fragile backend and frontend hot spots.
