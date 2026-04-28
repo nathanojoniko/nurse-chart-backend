@@ -13,6 +13,14 @@ const MODES = [
   { id: "procedure", label: "Procedure / Lab", icon: "🧪", description: "Procedure note or lab draw documentation" },
 ];
 
+const COPY_FORMATS = [
+  { id: "generic", label: "Structured chart note", hint: "Balanced default for most charting workflows" },
+  { id: "epic", label: "Narrative bullets", hint: "Best when your chart accepts section headers with bullets" },
+  { id: "cerner", label: "Uppercase sections", hint: "Best when your chart prefers clearly separated section blocks" },
+  { id: "meditech", label: "Inline section format", hint: "Best when your chart works better with compact pasted lines" },
+  { id: "athena", label: "Compact field format", hint: "Best when your chart prefers short labeled entries" },
+];
+
 async function cognitoSetNewPassword(username, newPassword, session) {
   const res = await fetch(COGNITO_DOMAIN, {
     method: "POST",
@@ -231,6 +239,83 @@ function getNotePlainText(note) {
   return note.soapNote || "";
 }
 
+function buildLinesFromNoteData(noteData, formatter) {
+  if (!noteData || typeof noteData !== "object") return [];
+  const lines = [];
+  for (const [key, value] of Object.entries(noteData)) {
+    lines.push(...formatter(key, value));
+    lines.push("");
+  }
+  return lines;
+}
+
+function formatNoteForCopy(note, formatId) {
+  const fallback = getNotePlainText(note);
+  if (!note?.noteData || typeof note.noteData !== "object") return fallback;
+
+  if (formatId === "epic") {
+    return buildLinesFromNoteData(note.noteData, (key, value) => {
+      const label = formatLabel(key, SECTION_LABELS);
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const details = Object.entries(value).map(([subKey, subValue]) => {
+          const text = isEmptyValue(subValue) ? "Not assessed this visit." : String(subValue);
+          return `${formatLabel(subKey, SUB_LABELS)}: ${text}`;
+        });
+        return [`${label}:`, ...details.map((detail) => `- ${detail}`)];
+      }
+      const text = isEmptyValue(value) ? "Not assessed this visit." : String(value);
+      return [`${label}: ${text}`];
+    }).join("\n").trim();
+  }
+
+  if (formatId === "cerner") {
+    return buildLinesFromNoteData(note.noteData, (key, value) => {
+      const label = formatLabel(key, SECTION_LABELS).toUpperCase();
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const details = Object.entries(value).map(([subKey, subValue]) => {
+          const text = isEmptyValue(subValue) ? "Not assessed this visit." : String(subValue);
+          return `* ${formatLabel(subKey, SUB_LABELS)}: ${text}`;
+        });
+        return [label, ...details];
+      }
+      const text = isEmptyValue(value) ? "Not assessed this visit." : String(value);
+      return [label, text];
+    }).join("\n").trim();
+  }
+
+  if (formatId === "meditech") {
+    return buildLinesFromNoteData(note.noteData, (key, value) => {
+      const label = formatLabel(key, SECTION_LABELS);
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const details = Object.entries(value).map(([subKey, subValue]) => {
+          const text = isEmptyValue(subValue) ? "Not assessed this visit." : String(subValue);
+          return `${label} - ${formatLabel(subKey, SUB_LABELS)}: ${text}`;
+        });
+        return details;
+      }
+      const text = isEmptyValue(value) ? "Not assessed this visit." : String(value);
+      return [`${label}: ${text}`];
+    }).join("\n").trim();
+  }
+
+  if (formatId === "athena") {
+    return buildLinesFromNoteData(note.noteData, (key, value) => {
+      const label = formatLabel(key, SECTION_LABELS);
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const details = Object.entries(value).map(([subKey, subValue]) => {
+          const text = isEmptyValue(subValue) ? "Not assessed this visit." : String(subValue);
+          return `${formatLabel(subKey, SUB_LABELS)}=${text}`;
+        });
+        return [`[${label}]`, ...details];
+      }
+      const text = isEmptyValue(value) ? "Not assessed this visit." : String(value);
+      return [`[${label}] ${text}`];
+    }).join("\n").trim();
+  }
+
+  return fallback;
+}
+
 function CopyNoteButton({ text, style }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef(null);
@@ -267,6 +352,42 @@ function CopyNoteButton({ text, style }) {
     }}>
       {copied ? "Copied ✓" : "📋 Copy Note"}
     </button>
+  );
+}
+
+function CopyNoteControls({ note, style }) {
+  const [formatId, setFormatId] = useState("generic");
+  const text = formatNoteForCopy(note, formatId);
+  const selectedFormat = COPY_FORMATS.find((format) => format.id === formatId) || COPY_FORMATS[0];
+
+  return (
+    <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap", ...style }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 220 }}>
+        <select
+          value={formatId}
+          onChange={(e) => setFormatId(e.target.value)}
+          style={{
+            minWidth: 180,
+            padding: "10px 12px",
+            borderRadius: 10,
+            border: `1px solid ${C.borderDark}`,
+            background: C.white,
+            color: C.text,
+            fontSize: 13,
+            fontFamily: font.body,
+          }}
+          aria-label="Select charting format"
+        >
+          {COPY_FORMATS.map((format) => (
+            <option key={format.id} value={format.id}>{format.label}</option>
+          ))}
+        </select>
+        <div style={{ fontSize: 11, color: C.textLight, lineHeight: 1.4 }}>
+          {selectedFormat.hint}
+        </div>
+      </div>
+      <CopyNoteButton text={text} />
+    </div>
   );
 }
 
@@ -1197,10 +1318,10 @@ function App() {
                   <NoteView noteData={currentNote.noteData} fallbackText={currentNote.noteText || currentNote.soapNote} />
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
-                  <CopyNoteButton text={getNotePlainText(currentNote)} />
+                  <CopyNoteControls note={currentNote} />
                 </div>
                 <div style={{ background: C.amberLight, border: `1px solid ${C.amberBorder}`, borderRadius: 8, padding: "10px 14px", fontSize: 12, color: C.amber, marginBottom: 10 }}>
-                  ⚠ AI-generated draft. Review, then copy into your EHR (Epic/Cerner). Notes are purged after 48 hours.
+                  ⚠ AI-generated draft. Review, choose your EHR format, then copy into your chart. Notes are purged after 48 hours.
                 </div>
                 <div style={{ fontSize: 11, color: C.textLight }}>
                   Note ID: {currentNote.noteId} · {new Date(currentNote.timestamp).toLocaleString()}
@@ -1264,7 +1385,7 @@ function App() {
                                 <NoteView noteData={note.noteData} fallbackText={note.noteText || note.soapNote} />
                               </div>
                               <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                                <CopyNoteButton text={getNotePlainText(note)} />
+                                <CopyNoteControls note={note} />
                               </div>
                             </div>
                           )}
