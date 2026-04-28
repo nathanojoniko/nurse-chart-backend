@@ -347,7 +347,7 @@ function Features() {
         <SectionHeader
           eyebrow="Features"
           title="Everything you need to chart faster"
-          subtitle="Designed with nurses, for nurses. Every feature reduces clicks, not the quality of your notes."
+          subtitle="Designed with nurses, for nurses."
         />
 
         <div style={{
