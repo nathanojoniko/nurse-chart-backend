@@ -5,9 +5,7 @@ import {
   SUPPORT_RESPONSE,
   RETENTION_HOURS,
   TRIAL_DAYS,
-  LAUNCH_PRICE_DISPLAY,
   TRIAL_SUMMARY,
-  CANCELLATION_SUMMARY,
   TRUST_POINTS,
 } from "./siteContent";
 
@@ -60,7 +58,7 @@ function NavBar({ scrolled }) {
 
       <div className="nav-links" style={{ display: "flex", gap: 28, alignItems: "center" }}>
         <a href="#features" style={navLink}>Features</a>
-        <a href="#pricing" style={navLink}>Pricing</a>
+        <a href="#how" style={navLink}>How it works</a>
         <a href="#security" style={navLink}>Security</a>
       </div>
 
@@ -144,37 +142,28 @@ function Hero() {
               background: C.tealBright,
               boxShadow: `0 0 8px ${C.tealBright}`,
             }} />
-            Draft-first charting for bedside teams
+            Built for nurses
           </div>
 
           <h1 style={{
             fontSize: "clamp(36px, 5.5vw, 64px)", fontWeight: 800,
-            lineHeight: 1.05, letterSpacing: "-1.5px", margin: "0 0 20px",
+            lineHeight: 1.05, letterSpacing: "-1.5px", margin: "0 0 18px",
           }}>
-            Draft clinical notes{" "}
-            <span style={{
-              background: `linear-gradient(135deg, ${C.teal}, ${C.tealBright}, #a5f3fc)`,
-              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-              backgroundClip: "text",
-            }}>
-              while you care.
-            </span>
+            Chart faster. Stay with your patient.
           </h1>
 
           <p style={{
             fontSize: 18, lineHeight: 1.6, color: "rgba(255,255,255,0.74)",
-            margin: "0 0 22px", maxWidth: 600,
+            margin: "0 0 18px", maxWidth: 560,
           }}>
-            {BRAND} records the encounter, generates a structured draft note, and helps clinicians review and copy that draft into the EHR.
-            It is a staging workspace for short-lived documentation, not a longer-lived system of record.
+            Record the visit, review the draft, and copy it into the EHR.
           </p>
 
           <p style={{
             fontSize: 15, lineHeight: 1.65, color: "rgba(255,255,255,0.62)",
-            margin: "0 0 36px", maxWidth: 620,
+            margin: "0 0 36px", maxWidth: 560,
           }}>
-            Audio, transcripts, and generated notes are purged within {RETENTION_HOURS} hours.
-            Teams should complete review and move finalized documentation into their EHR during that window.
+            Notes, transcripts, and audio are purged within {RETENTION_HOURS} hours.
           </p>
 
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -192,14 +181,14 @@ function Hero() {
             <button onClick={go("/security")} style={ctaGhost}
               onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.08)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.03)"}>
-              View Security Overview
+              Security Overview
             </button>
           </div>
 
           <div style={{ display: "flex", gap: 24, marginTop: 36, flexWrap: "wrap" }}>
             {[
               ["🔒", `Purged in ${RETENTION_HOURS} hours`],
-              ["📋", "Draft note for EHR review"],
+              ["📋", "Review before export"],
               ["📧", SUPPORT_EMAIL],
             ].map(([icon, text]) => (
               <div key={text} style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -339,22 +328,22 @@ function Features() {
     {
       icon: "🔎",
       title: "Transcript plus draft",
-      desc: "Compare the diarized conversation with the generated draft so the clinician stays in control of what gets charted.",
+      desc: "Compare the conversation with the draft so you stay in control of what gets charted.",
     },
     {
       icon: "⏱",
-      title: `Short-lived by design`,
-      desc: `Audio, transcripts, and generated notes are purged within ${RETENTION_HOURS} hours to keep ${BRAND} positioned as a staging layer, not a chart archive.`,
+      title: "Short-lived by design",
+      desc: `Audio, transcripts, and notes are purged within ${RETENTION_HOURS} hours.`,
     },
     {
       icon: "🏥",
       title: "Clinic-ready admin",
-      desc: "Invite nurses, manage organization access, and keep the rollout coordinated from one place.",
+      desc: "Invite nurses, manage access, and keep your rollout organized.",
     },
     {
       icon: "📋",
       title: "EHR handoff workflow",
-      desc: "Review, copy, and move the final version into your EHR. The long-term record stays where it belongs.",
+      desc: "Review the draft, then copy the final version into the EHR.",
     },
   ];
 
@@ -365,8 +354,8 @@ function Features() {
       <div style={{ maxWidth: 1100, margin: "0 auto" }}>
         <SectionHeader
           eyebrow="Features"
-          title="Everything you need for draft-first charting"
-          subtitle="Built to speed up documentation without pretending to replace your EHR."
+          title="Made for real nursing workflow"
+          subtitle="Fast drafting, quick review, clean handoff to the EHR."
         />
 
         <div style={{
@@ -412,9 +401,9 @@ function Features() {
 
 function HowItWorks() {
   const steps = [
-    { n: "01", title: "Record the encounter", desc: "Tap record and talk to your patient naturally. No scripts, no templates." },
-    { n: "02", title: `${BRAND} drafts the note`, desc: "Conversation is transcribed and turned into a structured draft for clinical review." },
-    { n: "03", title: "Review and move it into the EHR", desc: "Confirm the draft, make edits, and copy the final version into the system of record." },
+    { n: "01", title: "Record the visit", desc: "Tap record and talk to your patient naturally." },
+    { n: "02", title: `${BRAND} drafts the note`, desc: "Get a structured draft to review in seconds." },
+    { n: "03", title: "Copy it into the EHR", desc: "Make edits, confirm the draft, and move it into the chart." },
   ];
 
   return (
@@ -426,8 +415,8 @@ function HowItWorks() {
       <div style={{ maxWidth: 1100, margin: "0 auto" }}>
         <SectionHeader
           eyebrow="How it works"
-          title="Three steps from bedside conversation to reviewed draft"
-          subtitle={`Open the app, record the encounter, review the output, and move the final chart into your EHR within ${RETENTION_HOURS} hours.`}
+          title="From conversation to chart in three steps"
+          subtitle={`Record, review, and export within ${RETENTION_HOURS} hours.`}
         />
 
         <div style={{
@@ -456,90 +445,6 @@ function HowItWorks() {
               </p>
             </div>
           ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Pricing() {
-  return (
-    <section id="pricing" style={{ padding: "120px 6vw", background: C.white, color: C.text }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-        <SectionHeader
-          eyebrow="Pricing"
-          title="Simple launch pricing for clinical teams"
-          subtitle="One plan, a short trial, and a clear cancellation path."
-        />
-
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "1.1fr 0.9fr",
-          gap: 22,
-          marginTop: 56,
-        }} className="pricing-grid">
-          <div style={{
-            background: `linear-gradient(160deg, ${C.navy} 0%, ${C.navyMid} 60%, ${C.navyLight} 100%)`,
-            borderRadius: 24,
-            color: C.white,
-            padding: 32,
-            boxShadow: "0 30px 70px rgba(15,23,42,0.18)",
-          }}>
-            <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: C.tealBright, marginBottom: 12 }}>
-              Launch plan
-            </div>
-            <h3 style={{ fontSize: 30, margin: "0 0 10px", letterSpacing: "-0.7px" }}>{LAUNCH_PRICE_DISPLAY}</h3>
-            <p style={{ fontSize: 15, lineHeight: 1.7, color: "rgba(255,255,255,0.72)", margin: "0 0 24px" }}>
-              Includes recording, transcription, AI-generated draft notes, review workflow, and organization-level admin access.
-            </p>
-            <div style={{ display: "grid", gap: 12 }}>
-              {[
-                TRIAL_SUMMARY,
-                "Billing is monthly after activation.",
-                `Support channel: ${SUPPORT_EMAIL}`,
-                CANCELLATION_SUMMARY,
-              ].map((item) => (
-                <div key={item} style={{
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: 14,
-                  padding: "14px 16px",
-                  fontSize: 14,
-                  lineHeight: 1.6,
-                  color: "rgba(255,255,255,0.8)",
-                }}>
-                  {item}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div style={{
-            background: C.offWhite,
-            border: `1px solid ${C.border}`,
-            borderRadius: 24,
-            padding: 32,
-          }}>
-            <h3 style={{ fontSize: 22, margin: "0 0 12px", letterSpacing: "-0.4px" }}>What to expect</h3>
-            <ul style={{ margin: 0, paddingLeft: 20, color: C.textMuted, fontSize: 15, lineHeight: 1.7 }}>
-              <li>The trial follows the same {RETENTION_HOURS}-hour purge policy as paid usage.</li>
-              <li>ChartBuddy remains a staging tool during both trial and paid use.</li>
-              <li>Clinicians must review every draft before it becomes part of the medical record.</li>
-              <li>Questions about pricing, activation, or cancellation go to <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: C.teal }}>{SUPPORT_EMAIL}</a>.</li>
-            </ul>
-            <div style={{
-              marginTop: 24,
-              background: C.white,
-              border: `1px solid ${C.border}`,
-              borderRadius: 16,
-              padding: 16,
-              fontSize: 14,
-              lineHeight: 1.65,
-              color: C.textMuted,
-            }}>
-              {SUPPORT_RESPONSE}
-            </div>
-          </div>
         </div>
       </div>
     </section>
@@ -577,14 +482,13 @@ function Security() {
           fontSize: "clamp(30px, 4vw, 44px)", fontWeight: 800,
           margin: "0 0 18px", letterSpacing: "-1px", lineHeight: 1.15,
         }}>
-          Trust copy that matches the product boundary
+          Clear boundaries. Clear trust.
         </h2>
         <p style={{
           fontSize: 17, lineHeight: 1.6, color: "rgba(255,255,255,0.72)",
           maxWidth: 720, margin: "0 auto 40px",
         }}>
-          Public claims should stay precise: HIPAA-eligible AWS services, encryption in transit and at rest, authenticated access,
-          and automatic purge within {RETENTION_HOURS} hours. {BRAND} is a short-lived staging workflow, not a system of record.
+          {BRAND} runs on HIPAA-eligible AWS services, uses encryption in transit and at rest, and purges notes, transcripts, and audio within {RETENTION_HOURS} hours.
         </p>
 
         <div style={{
@@ -640,13 +544,13 @@ function CTA() {
             fontSize: "clamp(28px, 4vw, 40px)", fontWeight: 800,
             margin: "0 0 16px", letterSpacing: "-1px", lineHeight: 1.2,
           }}>
-            Ready to launch draft-first charting?
+            Ready to try it?
           </h2>
           <p style={{
             fontSize: 17, color: "rgba(255,255,255,0.72)",
             margin: "0 0 18px", lineHeight: 1.6,
           }}>
-            Start with a {TRIAL_DAYS}-day free trial, then continue at {LAUNCH_PRICE_DISPLAY}.
+            {TRIAL_SUMMARY}
           </p>
           <p style={{
             fontSize: 14, color: "rgba(255,255,255,0.6)",
@@ -742,11 +646,6 @@ export default function Landing() {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.3; }
         }
-        @media (max-width: 900px) {
-          .pricing-grid {
-            grid-template-columns: 1fr !important;
-          }
-        }
         @media (max-width: 820px) {
           .nav-links { display: none !important; }
           .hero-grid { grid-template-columns: 1fr !important; }
@@ -756,7 +655,6 @@ export default function Landing() {
       <Hero />
       <Features />
       <HowItWorks />
-      <Pricing />
       <Security />
       <CTA />
       <Footer />
