@@ -1,20 +1,31 @@
 import { useEffect, useState } from "react";
+import {
+  BRAND,
+  SUPPORT_EMAIL,
+  SUPPORT_RESPONSE,
+  RETENTION_HOURS,
+  TRIAL_DAYS,
+  LAUNCH_PRICE_DISPLAY,
+  TRIAL_SUMMARY,
+  CANCELLATION_SUMMARY,
+  TRUST_POINTS,
+} from "./siteContent";
 
 const C = {
-  navy:       "#0a1628",
-  navyMid:    "#112240",
-  navyLight:  "#1d3461",
-  teal:       "#0ea5e9",
+  navy: "#0a1628",
+  navyMid: "#112240",
+  navyLight: "#1d3461",
+  teal: "#0ea5e9",
   tealBright: "#38bdf8",
-  tealLight:  "#e0f2fe",
+  tealLight: "#e0f2fe",
   tealBorder: "#bae6fd",
-  white:      "#ffffff",
-  offWhite:   "#f8fafc",
-  border:     "#e2e8f0",
-  text:       "#0f172a",
-  textMid:    "#334155",
-  textMuted:  "#64748b",
-  textLight:  "#94a3b8",
+  white: "#ffffff",
+  offWhite: "#f8fafc",
+  border: "#e2e8f0",
+  text: "#0f172a",
+  textMid: "#334155",
+  textMuted: "#64748b",
+  textLight: "#94a3b8",
 };
 
 const font = { body: "'DM Sans', 'Segoe UI', system-ui, sans-serif" };
@@ -44,12 +55,12 @@ function NavBar({ scrolled }) {
           borderRadius: 10, fontSize: 18,
           boxShadow: "0 4px 14px rgba(14,165,233,0.4)",
         }}>🩺</span>
-        <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.4px" }}>ChartBuddy</span>
+        <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.4px" }}>{BRAND}</span>
       </a>
 
       <div className="nav-links" style={{ display: "flex", gap: 28, alignItems: "center" }}>
         <a href="#features" style={navLink}>Features</a>
-        <a href="#how" style={navLink}>How it works</a>
+        <a href="#pricing" style={navLink}>Pricing</a>
         <a href="#security" style={navLink}>Security</a>
       </div>
 
@@ -81,7 +92,7 @@ function NavBar({ scrolled }) {
           e.currentTarget.style.transform = "translateY(0)";
           e.currentTarget.style.boxShadow = "0 4px 14px rgba(14,165,233,0.35)";
         }}>
-          Sign Up
+          Start Trial
         </button>
       </div>
     </nav>
@@ -133,29 +144,37 @@ function Hero() {
               background: C.tealBright,
               boxShadow: `0 0 8px ${C.tealBright}`,
             }} />
-            HIPAA-eligible · Built for nurses
+            Draft-first charting for bedside teams
           </div>
 
           <h1 style={{
             fontSize: "clamp(36px, 5.5vw, 64px)", fontWeight: 800,
             lineHeight: 1.05, letterSpacing: "-1.5px", margin: "0 0 20px",
           }}>
-            Clinical notes,{" "}
+            Draft clinical notes{" "}
             <span style={{
               background: `linear-gradient(135deg, ${C.teal}, ${C.tealBright}, #a5f3fc)`,
               WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
               backgroundClip: "text",
             }}>
-              written while you care.
+              while you care.
             </span>
           </h1>
 
           <p style={{
-            fontSize: 18, lineHeight: 1.6, color: "rgba(255,255,255,0.7)",
-            margin: "0 0 36px", maxWidth: 560,
+            fontSize: 18, lineHeight: 1.6, color: "rgba(255,255,255,0.74)",
+            margin: "0 0 22px", maxWidth: 600,
           }}>
-            ChartBuddy listens to patient encounters and generates structured assessment notes
-            in seconds. Spend less time charting, more time with patients.
+            {BRAND} records the encounter, generates a structured draft note, and helps clinicians review and copy that draft into the EHR.
+            It is a staging workspace for short-lived documentation, not a longer-lived system of record.
+          </p>
+
+          <p style={{
+            fontSize: 15, lineHeight: 1.65, color: "rgba(255,255,255,0.62)",
+            margin: "0 0 36px", maxWidth: 620,
+          }}>
+            Audio, transcripts, and generated notes are purged within {RETENTION_HOURS} hours.
+            Teams should complete review and move finalized documentation into their EHR during that window.
           </p>
 
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -168,24 +187,24 @@ function Hero() {
                 e.currentTarget.style.transform = "translateY(0)";
                 e.currentTarget.style.boxShadow = "0 6px 20px rgba(14,165,233,0.4)";
               }}>
-              Start Free Trial →
+              Start {TRIAL_DAYS}-Day Trial →
             </button>
-            <button onClick={go("/signin")} style={ctaGhost}
+            <button onClick={go("/security")} style={ctaGhost}
               onMouseEnter={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.08)"}
               onMouseLeave={(e) => e.currentTarget.style.background = "rgba(255,255,255,0.03)"}>
-              Sign In
+              View Security Overview
             </button>
           </div>
 
           <div style={{ display: "flex", gap: 24, marginTop: 36, flexWrap: "wrap" }}>
             {[
-              ["🔒", "HIPAA-eligible"],
-              ["⚡", "Notes in ~60s"],
-              ["🔐", "Encrypted at rest"],
+              ["🔒", `Purged in ${RETENTION_HOURS} hours`],
+              ["📋", "Draft note for EHR review"],
+              ["📧", SUPPORT_EMAIL],
             ].map(([icon, text]) => (
               <div key={text} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 16 }}>{icon}</span>
-                <span style={{ fontSize: 13, color: "rgba(255,255,255,0.6)", fontWeight: 500 }}>{text}</span>
+                <span style={{ fontSize: 13, color: "rgba(255,255,255,0.64)", fontWeight: 500 }}>{text}</span>
               </div>
             ))}
           </div>
@@ -252,7 +271,7 @@ function HeroCard() {
               01:24
             </span>
           </div>
-          <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)" }}>Rounding</span>
+          <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)" }}>Staging note draft</span>
         </div>
 
         <div style={{ marginBottom: 18 }}>
@@ -280,7 +299,7 @@ function HeroCard() {
             <div><strong style={{ color: C.tealBright }}>Chief Complaint:</strong> Chest pain 6/10 since this morning.</div>
             <div><strong style={{ color: C.tealBright }}>Cardiovascular:</strong> A&O x3, vitals stable, in NAD.</div>
             <div><strong style={{ color: C.tealBright }}>Pain:</strong> 6/10, substernal, denies radiation or SOB.</div>
-            <div><strong style={{ color: C.tealBright }}>Plan / Follow-up:</strong> Notify MD, obtain EKG, monitor.</div>
+            <div><strong style={{ color: C.tealBright }}>Next step:</strong> Review, then copy into the EHR.</div>
           </div>
         </div>
       </div>
@@ -310,32 +329,32 @@ function Features() {
     {
       icon: "🎙",
       title: "One-tap recording",
-      desc: "Start a recording mid-conversation. No templates, no clicks, no typing — just talk to your patient.",
+      desc: "Start a recording during the encounter and keep your attention on the patient instead of the keyboard.",
     },
     {
       icon: "🧠",
-      title: "AI-generated assessment notes",
-      desc: "Structured clinical notes in seconds. Rounding, medication administration, or procedures — all supported.",
+      title: "Draft notes for review",
+      desc: "Generate a structured nursing draft in seconds, then review it before anything reaches the legal medical record.",
     },
     {
-      icon: "🔍",
-      title: "Diarized transcripts",
-      desc: "See exactly who said what. Review the transcript alongside the note before you sign off.",
+      icon: "🔎",
+      title: "Transcript plus draft",
+      desc: "Compare the diarized conversation with the generated draft so the clinician stays in control of what gets charted.",
+    },
+    {
+      icon: "⏱",
+      title: `Short-lived by design`,
+      desc: `Audio, transcripts, and generated notes are purged within ${RETENTION_HOURS} hours to keep ${BRAND} positioned as a staging layer, not a chart archive.`,
     },
     {
       icon: "🏥",
       title: "Clinic-ready admin",
-      desc: "Invite nurses, manage access, and keep your organization in sync from a single dashboard.",
+      desc: "Invite nurses, manage organization access, and keep the rollout coordinated from one place.",
     },
     {
-      icon: "🔒",
-      title: "HIPAA-eligible",
-      desc: "Runs on HIPAA-eligible AWS infrastructure. Audio auto-deleted within 48 hours.",
-    },
-    {
-      icon: "⚡",
-      title: "Built for speed",
-      desc: "From the bedside to a finished note in under a minute. Designed for real clinical workflow.",
+      icon: "📋",
+      title: "EHR handoff workflow",
+      desc: "Review, copy, and move the final version into your EHR. The long-term record stays where it belongs.",
     },
   ];
 
@@ -346,8 +365,8 @@ function Features() {
       <div style={{ maxWidth: 1100, margin: "0 auto" }}>
         <SectionHeader
           eyebrow="Features"
-          title="Everything you need to chart faster"
-          subtitle="Designed with nurses, for nurses."
+          title="Everything you need for draft-first charting"
+          subtitle="Built to speed up documentation without pretending to replace your EHR."
         />
 
         <div style={{
@@ -394,8 +413,8 @@ function Features() {
 function HowItWorks() {
   const steps = [
     { n: "01", title: "Record the encounter", desc: "Tap record and talk to your patient naturally. No scripts, no templates." },
-    { n: "02", title: "ChartBuddy transcribes", desc: "Conversation is diarized in seconds — nurse and patient speech neatly separated." },
-    { n: "03", title: "Review your note", desc: "A clean, structured assessment note is generated. Review, edit, and sign off." },
+    { n: "02", title: `${BRAND} drafts the note`, desc: "Conversation is transcribed and turned into a structured draft for clinical review." },
+    { n: "03", title: "Review and move it into the EHR", desc: "Confirm the draft, make edits, and copy the final version into the system of record." },
   ];
 
   return (
@@ -407,8 +426,8 @@ function HowItWorks() {
       <div style={{ maxWidth: 1100, margin: "0 auto" }}>
         <SectionHeader
           eyebrow="How it works"
-          title="Three steps from conversation to chart"
-          subtitle="No learning curve. Open the app, start recording, and ChartBuddy does the rest."
+          title="Three steps from bedside conversation to reviewed draft"
+          subtitle={`Open the app, record the encounter, review the output, and move the final chart into your EHR within ${RETENTION_HOURS} hours.`}
         />
 
         <div style={{
@@ -437,6 +456,90 @@ function HowItWorks() {
               </p>
             </div>
           ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Pricing() {
+  return (
+    <section id="pricing" style={{ padding: "120px 6vw", background: C.white, color: C.text }}>
+      <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+        <SectionHeader
+          eyebrow="Pricing"
+          title="Simple launch pricing for clinical teams"
+          subtitle="One plan, a short trial, and a clear cancellation path."
+        />
+
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "1.1fr 0.9fr",
+          gap: 22,
+          marginTop: 56,
+        }} className="pricing-grid">
+          <div style={{
+            background: `linear-gradient(160deg, ${C.navy} 0%, ${C.navyMid} 60%, ${C.navyLight} 100%)`,
+            borderRadius: 24,
+            color: C.white,
+            padding: 32,
+            boxShadow: "0 30px 70px rgba(15,23,42,0.18)",
+          }}>
+            <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: C.tealBright, marginBottom: 12 }}>
+              Launch plan
+            </div>
+            <h3 style={{ fontSize: 30, margin: "0 0 10px", letterSpacing: "-0.7px" }}>{LAUNCH_PRICE_DISPLAY}</h3>
+            <p style={{ fontSize: 15, lineHeight: 1.7, color: "rgba(255,255,255,0.72)", margin: "0 0 24px" }}>
+              Includes recording, transcription, AI-generated draft notes, review workflow, and organization-level admin access.
+            </p>
+            <div style={{ display: "grid", gap: 12 }}>
+              {[
+                TRIAL_SUMMARY,
+                "Billing is monthly after activation.",
+                `Support channel: ${SUPPORT_EMAIL}`,
+                CANCELLATION_SUMMARY,
+              ].map((item) => (
+                <div key={item} style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  borderRadius: 14,
+                  padding: "14px 16px",
+                  fontSize: 14,
+                  lineHeight: 1.6,
+                  color: "rgba(255,255,255,0.8)",
+                }}>
+                  {item}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{
+            background: C.offWhite,
+            border: `1px solid ${C.border}`,
+            borderRadius: 24,
+            padding: 32,
+          }}>
+            <h3 style={{ fontSize: 22, margin: "0 0 12px", letterSpacing: "-0.4px" }}>What to expect</h3>
+            <ul style={{ margin: 0, paddingLeft: 20, color: C.textMuted, fontSize: 15, lineHeight: 1.7 }}>
+              <li>The trial follows the same {RETENTION_HOURS}-hour purge policy as paid usage.</li>
+              <li>ChartBuddy remains a staging tool during both trial and paid use.</li>
+              <li>Clinicians must review every draft before it becomes part of the medical record.</li>
+              <li>Questions about pricing, activation, or cancellation go to <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: C.teal }}>{SUPPORT_EMAIL}</a>.</li>
+            </ul>
+            <div style={{
+              marginTop: 24,
+              background: C.white,
+              border: `1px solid ${C.border}`,
+              borderRadius: 16,
+              padding: 16,
+              fontSize: 14,
+              lineHeight: 1.65,
+              color: C.textMuted,
+            }}>
+              {SUPPORT_RESPONSE}
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -474,38 +577,42 @@ function Security() {
           fontSize: "clamp(30px, 4vw, 44px)", fontWeight: 800,
           margin: "0 0 18px", letterSpacing: "-1px", lineHeight: 1.15,
         }}>
-          Patient data, protected at every layer
+          Trust copy that matches the product boundary
         </h2>
         <p style={{
-          fontSize: 17, lineHeight: 1.6, color: "rgba(255,255,255,0.7)",
-          maxWidth: 680, margin: "0 auto 50px",
+          fontSize: 17, lineHeight: 1.6, color: "rgba(255,255,255,0.72)",
+          maxWidth: 720, margin: "0 auto 40px",
         }}>
-          ChartBuddy is built on HIPAA-eligible AWS infrastructure with encryption at rest and in transit.
-          Audio recordings and generated notes are automatically purged within 48 hours — ChartBuddy is a staging buffer for your EHR, not a system of record.
+          Public claims should stay precise: HIPAA-eligible AWS services, encryption in transit and at rest, authenticated access,
+          and automatic purge within {RETENTION_HOURS} hours. {BRAND} is a short-lived staging workflow, not a system of record.
         </p>
 
         <div style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: 16, maxWidth: 900, margin: "0 auto",
+          gap: 16, maxWidth: 920, margin: "0 auto 28px",
         }}>
-          {[
-            ["🏥", "HIPAA-eligible", "AWS infrastructure with BAA"],
-            ["🔐", "Encrypted", "At rest and in transit"],
-            ["🗑", "Auto-delete", "Audio purged within 48 hrs"],
-            ["🔑", "SSO-ready", "Cognito-based authentication"],
-          ].map(([icon, title, desc]) => (
-            <div key={title} style={{
+          {TRUST_POINTS.map((point) => (
+            <div key={point} style={{
               background: "rgba(255,255,255,0.04)",
               border: "1px solid rgba(255,255,255,0.1)",
               borderRadius: 14, padding: 22, textAlign: "left",
+              fontSize: 14, lineHeight: 1.65, color: "rgba(255,255,255,0.78)",
             }}>
-              <div style={{ fontSize: 26, marginBottom: 10 }}>{icon}</div>
-              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>{title}</div>
-              <div style={{ fontSize: 13, color: "rgba(255,255,255,0.6)" }}>{desc}</div>
+              {point}
             </div>
           ))}
         </div>
+
+        <a href="/security" style={{
+          display: "inline-flex", alignItems: "center", justifyContent: "center",
+          padding: "14px 22px", borderRadius: 12,
+          background: `linear-gradient(135deg, ${C.teal}, ${C.tealBright})`,
+          color: C.white, textDecoration: "none", fontWeight: 700,
+          boxShadow: "0 10px 24px rgba(14,165,233,0.28)",
+        }}>
+          Open full security page
+        </a>
       </div>
     </section>
   );
@@ -533,17 +640,23 @@ function CTA() {
             fontSize: "clamp(28px, 4vw, 40px)", fontWeight: 800,
             margin: "0 0 16px", letterSpacing: "-1px", lineHeight: 1.2,
           }}>
-            Ready to chart with your voice?
+            Ready to launch draft-first charting?
           </h2>
           <p style={{
-            fontSize: 17, color: "rgba(255,255,255,0.7)",
+            fontSize: 17, color: "rgba(255,255,255,0.72)",
+            margin: "0 0 18px", lineHeight: 1.6,
+          }}>
+            Start with a {TRIAL_DAYS}-day free trial, then continue at {LAUNCH_PRICE_DISPLAY}.
+          </p>
+          <p style={{
+            fontSize: 14, color: "rgba(255,255,255,0.6)",
             margin: "0 0 32px", lineHeight: 1.6,
           }}>
-            Join clinics using ChartBuddy to save hours each week.
+            Need help first? Email <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: C.tealBright, textDecoration: "none" }}>{SUPPORT_EMAIL}</a>.
           </p>
           <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
             <button onClick={go("/signup")} style={ctaPrimary}>
-              Start Free Trial →
+              Start Trial →
             </button>
             <button onClick={go("/signin")} style={ctaGhost}>
               Sign In
@@ -567,27 +680,33 @@ function Footer() {
         display: "flex", alignItems: "center", justifyContent: "space-between",
         flexWrap: "wrap", gap: 16, fontSize: 13,
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <span style={{
             display: "inline-flex", alignItems: "center", justifyContent: "center",
             width: 28, height: 28, background: `linear-gradient(135deg, ${C.teal}, ${C.tealBright})`,
             borderRadius: 8, fontSize: 14,
           }}>🩺</span>
-          <span style={{ fontWeight: 700, color: C.white }}>ChartBuddy</span>
+          <span style={{ fontWeight: 700, color: C.white }}>{BRAND}</span>
           <span>© {new Date().getFullYear()}</span>
+          <span>·</span>
+          <span>{SUPPORT_EMAIL}</span>
         </div>
-        <div style={{ display: "flex", gap: 20 }}>
-          <a href="/signin" style={{ color: "rgba(255,255,255,0.5)", textDecoration: "none" }}>Sign In</a>
-          <a href="/signup" style={{ color: "rgba(255,255,255,0.5)", textDecoration: "none" }}>Sign Up</a>
+        <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
+          <a href="/security" style={footerLink}>Security</a>
+          <a href="/terms" style={footerLink}>Terms</a>
+          <a href="/privacy" style={footerLink}>Privacy</a>
+          <a href="mailto:support@chart-buddy.com" style={footerLink}>Support</a>
         </div>
       </div>
     </footer>
   );
 }
 
+const footerLink = { color: "rgba(255,255,255,0.62)", textDecoration: "none" };
+
 function SectionHeader({ eyebrow, title, subtitle }) {
   return (
-    <div style={{ textAlign: "center", maxWidth: 680, margin: "0 auto" }}>
+    <div style={{ textAlign: "center", maxWidth: 720, margin: "0 auto" }}>
       <div style={{
         display: "inline-block", fontSize: 13, fontWeight: 700,
         color: C.teal, letterSpacing: "0.1em", textTransform: "uppercase",
@@ -623,6 +742,11 @@ export default function Landing() {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.3; }
         }
+        @media (max-width: 900px) {
+          .pricing-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
         @media (max-width: 820px) {
           .nav-links { display: none !important; }
           .hero-grid { grid-template-columns: 1fr !important; }
@@ -632,6 +756,7 @@ export default function Landing() {
       <Hero />
       <Features />
       <HowItWorks />
+      <Pricing />
       <Security />
       <CTA />
       <Footer />
