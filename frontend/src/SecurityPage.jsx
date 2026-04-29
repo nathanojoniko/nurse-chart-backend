@@ -131,12 +131,9 @@ export default function SecurityPage() {
             <p style={{ fontSize: 15, lineHeight: 1.7, color: C.textMuted, margin: "0 0 14px" }}>
               Security, trust, and support questions can be sent to <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: C.teal }}>{SUPPORT_EMAIL}</a>.
             </p>
-            <p style={{ fontSize: 15, lineHeight: 1.7, color: C.textMuted, margin: "0 0 14px" }}>
+            <p style={{ fontSize: 15, lineHeight: 1.7, color: C.textMuted, margin: 0 }}>
               {SUPPORT_RESPONSE}
             </p>
-            <div style={{ background: C.tealLight, border: `1px solid ${C.tealBorder}`, borderRadius: 14, padding: 16, fontSize: 14, lineHeight: 1.65, color: C.textMuted }}>
-              We do not make blanket claims that {BRAND} is "certified," "fully compliant," or a full EHR replacement. Our public materials should stay limited to the controls and workflow boundaries we can explain clearly.
-            </div>
           </Card>
         </div>
       </section>
