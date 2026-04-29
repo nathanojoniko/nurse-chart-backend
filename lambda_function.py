@@ -7,6 +7,7 @@ import logging
 import urllib.request
 import re
 from datetime import datetime, timezone
+from decimal import Decimal
 
 import jwt
 from jwt import PyJWKClient
@@ -36,6 +37,13 @@ JWKS_URL = f'{COGNITO_ISSUER}/.well-known/jwks.json'
 _jwk_client = PyJWKClient(JWKS_URL, cache_keys=True, lifespan=3600)
 
 
+class DecimalEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, Decimal):
+            return int(obj) if obj % 1 == 0 else float(obj)
+        return super().default(obj)
+
+
 def cors_headers(event):
     origin = (event.get('headers') or {}).get('Origin') or (event.get('headers') or {}).get('origin') or ''
     allow_origin = origin if (origin and origin in ALLOWED_ORIGINS) else '*'
@@ -48,7 +56,7 @@ def cors_headers(event):
 
 
 def respond(status, body, event):
-    return {'statusCode': status, 'headers': cors_headers(event), 'body': json.dumps(body)}
+    return {'statusCode': status, 'headers': cors_headers(event), 'body': json.dumps(body, cls=DecimalEncoder)}
 
 
 def verify_jwt(token):
@@ -381,9 +389,6 @@ def parse_transcript(data):
         """
         start = entry['start']
         end = entry['end']
-        # Collect (item_index, type, content) for pronunciation tokens in
-        # this segment, then walk forward to attach any punctuation that
-        # immediately follows each one.
         tokens = []
         in_segment = False
         for idx, i in enumerate(items):
