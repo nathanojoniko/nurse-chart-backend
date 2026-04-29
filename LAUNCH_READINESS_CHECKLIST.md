@@ -5,15 +5,30 @@ This checklist is based on the current `nurse-chart-backend` codebase and the cu
 Current policy note:
 - Audio and generated notes are purged after `48 hours`.
 
+## Launch Decisions
+
+These decisions should drive product copy, legal pages, support language, onboarding, and launch messaging:
+
+- Retention: All public-facing and in-app copy should state that audio and generated notes are purged within `48 hours`. Remove any older `24 hours` language.
+- Product positioning: ChartBuddy is a staging tool for note capture, drafting, review, and export. It is not the system of record and should not be described as a longer-lived chart archive.
+- Terms of Service: Publish a real Terms page that covers acceptable use, account responsibilities, payment terms, trial terms, cancellation, disclaimers, and the user's responsibility to review notes before using them in clinical documentation.
+- Privacy Policy: Publish a real Privacy Policy that explains what data is collected, how audio/transcripts/notes are processed, the `48 hours` purge window, subprocessors or infrastructure categories, security safeguards, and how users can contact the company.
+- Security/compliance page: Publish a public security page with precise claims only. State what is actually true today about encryption, access controls, retention, infrastructure, backups, logging, and HIPAA/compliance posture. Avoid unsupported claims or vague "enterprise-grade" language.
+- Pricing: Define a clear launch price, whether pricing is per user or per organization, what usage limits apply, and whether taxes are included or excluded.
+- Trial rules: Define the trial length, whether a credit card is required, what features are included, what happens when the trial ends, and whether trial data follows the same `48 hours` purge policy.
+- Support channel: Publish one primary support path, such as `support@chart-buddy.com`, and reuse it consistently across the landing page, app, legal pages, and onboarding emails.
+- Cancellation path: Explain exactly how customers cancel, when cancellation takes effect, whether service remains available through the end of the billing cycle, and what happens to staged data after cancellation.
+- Contact details: Add customer-facing support and contact details in the app shell, landing page footer, and legal pages.
+
 ## 1. Product, Trust, and Go-To-Market
 
-- [ ] Align all product copy to the current `48 hours` purge policy.
-- [ ] Replace any outdated statements that mention `24 hours`.
+- [ ] Align all product copy to the current `48 hours` purge policy across marketing, onboarding, settings, and legal pages.
+- [ ] Replace any outdated statements that mention `24 hours`, including screenshots, FAQs, and internal seed copy.
 - [ ] Add real `Terms of Service` and `Privacy Policy` pages.
 - [ ] Add a public-facing security/compliance page with clear, accurate claims.
 - [ ] Define launch pricing, trial rules, support channel, and cancellation path.
 - [ ] Add contact/support details in the app and on the landing page.
-- [ ] Decide whether ChartBuddy is a staging tool only or a longer-lived system of record.
+- [ ] Update all copy to describe ChartBuddy as a staging tool only, not a longer-lived system of record.
 
 ## 2. Branding and Visual Polish
 
@@ -81,7 +96,7 @@ Current policy note:
 - [ ] Ensure tenant isolation is enforced everywhere, not just in happy paths.
 - [ ] Confirm indexes support expected query patterns at clinic scale.
 - [ ] Define data retention and purge behavior clearly for each data type.
-- [ ] Decide whether notes should ever persist longer than `48 hours`.
+- [ ] Keep staged notes, transcripts, and related artifacts on the `48 hours` purge schedule unless a new retention policy is explicitly approved.
 
 ## 8. Testing and Quality Gates
 
@@ -136,5 +151,6 @@ If we want the best launch leverage quickly, do these first:
 - [ ] Clean up CORS and environment configuration.
 - [ ] Align all retention/security copy to the `48 hours` policy.
 - [ ] Add legal pages and support/contact details.
+- [ ] Update positioning copy so ChartBuddy is clearly framed as a staging layer, not the system of record.
 - [ ] Add CI checks before deploy.
 - [ ] Refactor the most fragile backend and frontend hot spots.
