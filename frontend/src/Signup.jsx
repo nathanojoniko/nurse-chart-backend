@@ -5,7 +5,6 @@ import {
   SUPPORT_EMAIL,
   RETENTION_HOURS,
   TRIAL_DAYS,
-  LAUNCH_PRICE_DISPLAY,
   TRIAL_SUMMARY,
   CANCELLATION_SUMMARY,
 } from "./siteContent";
@@ -139,13 +138,6 @@ export default function Signup() {
                 Use it to sign in and begin your {TRIAL_DAYS}-day trial.
               </p>
               <div style={{
-                background: C.tealLight, border: `1px solid ${C.tealBorder}`,
-                borderRadius: 10, padding: "12px 16px", fontSize: 13, color: "#0369a1",
-                marginBottom: 14, lineHeight: 1.55,
-              }}>
-                Launch pricing is {LAUNCH_PRICE_DISPLAY}. No credit card is required to start the trial.
-              </div>
-              <div style={{
                 background: C.offWhite, border: `1px solid ${C.border}`,
                 borderRadius: 10, padding: "12px 16px", fontSize: 13, color: C.textMuted,
                 marginBottom: 24, lineHeight: 1.55,
@@ -168,7 +160,7 @@ export default function Signup() {
                   Create your clinic account
                 </h2>
                 <p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>
-                  {TRIAL_SUMMARY} Launch pricing: {LAUNCH_PRICE_DISPLAY}.
+                  {TRIAL_SUMMARY}
                 </p>
               </div>
 
