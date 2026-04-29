@@ -4,7 +4,6 @@ import {
   SUPPORT_RESPONSE,
   RETENTION_HOURS,
   TRIAL_DAYS,
-  LAUNCH_PRICE_DISPLAY,
   CANCELLATION_SUMMARY,
 } from "./siteContent";
 
@@ -107,13 +106,12 @@ export default function Terms() {
         />
       </Section>
 
-      <Section title="4. Pricing, trial, and billing">
+      <Section title="4. Trial, billing, and subscriptions">
         <p style={{ margin: 0 }}>
-          Launch pricing is {LAUNCH_PRICE_DISPLAY}. New customers receive a {TRIAL_DAYS}-day free trial with no credit card required.
-          Trial access includes the standard product experience and follows the same retention and purge rules as paid usage.
+          New customers receive a {TRIAL_DAYS}-day free trial with no credit card required.
+          If your organization continues after the trial, subscription pricing and billing terms will be provided at activation or in a separate written agreement.
         </p>
         <p style={{ margin: "10px 0 0" }}>
-          If you continue after the trial, your subscription starts under the pricing in effect at activation unless both sides agree otherwise in writing.
           Fees are non-refundable except where required by law or stated in a separate written agreement.
         </p>
       </Section>
